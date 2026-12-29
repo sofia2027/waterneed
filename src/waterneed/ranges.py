@@ -52,12 +52,12 @@ def around(parts: pd.DataFrame) -> tuple[float, float]:
     def add(rows: pd.DataFrame, reason: str, people: float, years: float = 1, share: float = 1) -> None:
         square[:] += (rows.weight.sum() * share * width(reason, people, years)) ** 2
 
-    has = d.basis > 0
-    for _, rows in d[has & d.own].groupby(["country", "litres_years"]):
-        add(rows, "age", rows.people.sum(), max(rows.litres_years.iloc[0], 1))
-    for _, rows in d[has & ~d.own].groupby("basis"):
+    has = d[d.basis > 0]
+    for _, rows in has.groupby(["country", "litres_years"]):  # the numbers of one country go up and down together
+        wider = rows[~rows.own].drop_duplicates("basis")
+        add(rows, "age", rows.people[rows.own].sum() + wider.basis_people.sum(), max(rows.litres_years.iloc[0], 1))
+    for _, rows in has[~has.own].groupby("basis"):
         everybody, here = rows.basis_people.iloc[0], rows.people.sum()
-        add(rows, "age", everybody, max(rows.litres_years.iloc[0], 1))
         add(rows, "area", here, share=max(1 - here / everybody, 0) if everybody > 0 else 1)
     for _, rows in d[~d.counted].groupby("country"):
         add(rows, "map", rows.people.sum())

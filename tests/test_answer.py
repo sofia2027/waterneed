@@ -1,0 +1,165 @@
+import io
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+from helpers import settle
+from shapely.geometry import box
+
+import waterneed as wn
+from waterneed import counting, places
+
+
+def row(name, country, **more):
+    place = places.pick(name, country, **more)
+    return SimpleNamespace(**places.table().loc[place].to_dict(), id=place)
+
+
+def test_a_town_with_its_own_number():
+    zakopane = row("Zakopane", "Poland")
+    need = wn.need("Zakopane", country="Poland")
+    assert (need.label, need.year, need.people, need.litres) == ("Zakopane, Poland", 2025, zakopane.people, zakopane.litres)
+    assert need.m3_per_day == pytest.approx(zakopane.people * zakopane.litres / 1000)
+    assert need.m3_per_second == pytest.approx(need.m3_per_day / 86_400)
+    assert need.low < need.m3_per_day < need.high
+    text = str(need)
+    assert text.splitlines()[0] == "Zakopane, Poland"
+    for words in (f"{zakopane.people:,.0f} people in 2025: the official count\n", f"{zakopane.litres} litres per person per day: its own number of 2025, homes only",
+                  "m³ a day, likely between", "With the average of Poland"):
+        assert words in text
+    assert repr(need) == text
+
+
+def test_another_year_moves_the_count_and_widens_the_range():
+    now, later = (wn.need("Zakopane", country="Poland", year=year) for year in (2025, 2030))
+    assert "the official count of 2025, moved to 2030 with the population map" in str(later)
+    assert later.high / later.m3_per_day > now.high / now.m3_per_day
+    assert later.people == round(counting.people(2030)[row("Zakopane", "Poland").id])
+
+
+def test_a_town_without_a_number_takes_the_one_of_its_region():
+    town = row("Szczawa", "Poland")
+    region = places.table().loc[town.parent]
+    need = wn.need("Szczawa", country="Poland")
+    assert need.litres == region.litres and need.towns.litres_from[0] == "region"
+    assert f"the average of {region['name']}, of 2025, homes only" in str(need) and "Szczawa has no number of its own" in str(need)
+    own = wn.need("Zakopane", country="Poland")
+    assert need.high / need.m3_per_day > own.high / own.m3_per_day
+
+
+def test_a_doubtful_number_is_named_and_not_used():
+    text = str(wn.need("Davis County", country="USA", region="Utah"))
+    assert "the average of Utah" in text and "Its own number, 1,097.8 litres, is doubtful" in text
+
+
+def test_your_own_litres():
+    need = wn.need("Zakopane", country="Poland", litres=120)
+    assert need.litres == 120 and need.towns.litres_from[0] == "yours" and pd.isna(need.towns.source[0])
+    assert need.low == need.high == need.m3_per_day  # the count is official and of the same year
+    assert "120 litres per person per day: your own number" in str(need) and "likely" not in str(need)
+    assert "With its official number, 148.5 litres" in str(need)
+    assert "This range is about the people, not about your litres" in str(wn.need("Zakopane", country="Poland", litres=120, year=2030))
+
+
+def test_a_country_without_a_number_gives_only_people():
+    need = wn.need(country="Nigeria")
+    assert (need.litres, need.m3_per_day, need.m3_per_second, need.low, need.high) == (None,) * 5
+    assert need.people > 200e6
+    text = str(need)
+    assert "no official number of litres" in text and "World Health Organization" in text and 'need(country="Nigeria", litres=80)' in text
+    assert f"{need.people * 0.05:,.0f} m³ a day" in text and f"{need.people * 0.1:,.0f} m³ a day" in text
+    assert wn.need(country="Nigeria", litres=80).m3_per_day == pytest.approx(need.people * 0.08)
+
+
+def test_a_whole_country_with_towns():
+    need = wn.need(country="Poland")
+    towns = need.towns
+    assert len(towns) == 2479 and need.people == towns.people.sum()
+    assert need.m3_per_day == pytest.approx(towns.m3_per_day.sum()) and need.litres == round(need.m3_per_day * 1000 / need.people, 1)
+    assert "2,479 towns" in str(need) and "litres per person per day on average" in str(need)
+    assert need.high / need.m3_per_day < 1.15  # much is averaged out
+
+
+def test_a_whole_country_with_one_number():
+    text = str(wn.need(country="Austria"))
+    assert "from the population map" in text and "one number for the whole country, of 2024, homes only" in text
+    assert "one number for the whole region, of 2024, homes only" in str(wn.need("Andalucía", country="Spain"))
+    assert "The litres are the ones of England" in str(wn.need(country="UK"))
+
+
+def test_a_country_that_counts_in_two_ways():
+    spain = wn.need(country="Spain")
+    text = str(spain)
+    assert "homes only (the rest of Spain) and all tap water (Catalonia)" in text
+    assert "places" in text.splitlines()[1] and "the number of their region" in text
+    assert spain.high / spain.m3_per_day > 1.05
+    barcelona = str(wn.need("Barcelona", country="Spain"))
+    assert "all tap water" in barcelona and "average of Spain" not in barcelona  # it counts homes only
+
+
+def test_towns_and_people_outside_of_towns():
+    france = wn.need(country="France")
+    second = str(france).splitlines()[1]
+    assert f"in {(france.towns.region.notna()).sum():,} towns" in second
+    assert "outside its towns" in " ".join(france.towns.name)
+
+
+def test_the_region_is_called_by_its_kind():
+    assert "the number of its province" in str(wn.need(country="Canada"))
+    assert "the number of their state" in str(wn.need(country="USA"))
+
+
+def test_an_area_with_two_ways_of_counting(store):
+    shape = settle(store, ("Zakopane", "Poland"), ("Albufeira", "Portugal"))
+    need = wn.need(shape)
+    assert need.label == "Your area" and len(need.towns) == 2
+    assert need.people == wn.need("Zakopane", country="Poland").people + wn.need("Albufeira", country="Portugal").people
+    assert need.towns.name.tolist() == ["Albufeira", "Zakopane"]  # the largest first
+    text = str(need)
+    assert "in 2 towns" in text and "homes only (Poland)" in text and "all tap water (Portugal)" in text and "Compare" in text
+
+
+def test_people_without_a_number_are_not_in_the_sum(store):
+    shape = settle(store, ("Zakopane", "Poland"), (None, "Jamaica"))
+    need = wn.need(shape)
+    zakopane = wn.need("Zakopane", country="Poland")
+    assert need.m3_per_day == pytest.approx(zakopane.m3_per_day) and need.people > 2e6
+    assert need.litres == zakopane.litres
+    assert "Jamaica" in str(need) and "aren't in the m³" in str(need)
+
+
+def test_nobody_lives_at_sea(store):
+    store.put(2025, {(10, 10): 5.0})
+    need = wn.need(box=(-150, -1, -140, 1))
+    assert need.people == 0 and need.m3_per_day is None and need.towns.empty
+    assert "Nobody lives" in str(need)
+
+
+def test_a_part_of_a_town_is_less_sure(store):
+    shape = settle(store, ("Zakopane", "Poland"))
+    west, south, east, north = shape.bounds
+    part = wn.need(box(west, south, east, (south + north) / 2))
+    whole = wn.need("Zakopane", country="Poland")
+    assert 0 < part.people < whole.people
+    assert part.high / part.m3_per_day > whole.high / whole.m3_per_day
+    assert "partly" in str(part)
+
+
+def test_everything_can_be_checked_by_hand(tmp_path):
+    need = wn.need("Catalonia", country="Spain")
+    towns = need.towns
+    assert (towns.people == towns.people.astype(int)).all()
+    known = towns[towns.litres.notna()]
+    pd.testing.assert_series_equal(known.m3_per_day, (known.people * known.litres / 1000).round(4), check_names=False)
+    need.to_csv(tmp_path / "need.csv")
+    again = pd.read_csv(io.BytesIO((tmp_path / "need.csv").read_bytes()), encoding="utf-8-sig", dtype={"code": str})
+    assert again.people.sum() == need.people and again.columns.tolist() == towns.columns.tolist() and "L'Hospitalet de Llobregat" in set(again.name)
+
+
+def test_old_litres_are_mentioned():
+    assert "10 years" in str(wn.need("Maricopa", country="USA"))
+    assert "years" not in str(wn.need("Zakopane", country="Poland"))
+
+
+def test_a_flow_that_can_be_laid_next_to_a_river():
+    assert "m³/s" in str(wn.need(country="Poland")) and "m³/s" not in str(wn.need("Szczawa", country="Poland"))

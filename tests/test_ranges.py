@@ -89,3 +89,11 @@ def test_the_measured_widths():
         assert (np.diff(wide, axis=0) <= 0).all()  # more people, never a wider range
         assert (wide > 0).all() and (wide < 1.1).all()
     assert ranges.width("area", 5000)[1] > ranges.width("age", 5000)[1]  # the own number is better than the one of the country
+
+
+def test_the_regions_of_one_country_change_together(simple):
+    """Two halves with one number each are as sure as the whole country with one number."""
+    halves = factors(*(part(own=False, basis=i, people=50_000.0, basis_people=50_000.0, weight=1.0) for i in (1, 2)))
+    assert np.log(halves[0]) == pytest.approx(-0.2)  # as for 100,000 people
+    mixed = factors(part(people=50_000.0, weight=1.0), part(own=False, basis=9, people=1000.0, basis_people=50_000.0, weight=1.0))
+    assert np.log(mixed[0]) == pytest.approx(-np.hypot(0.2, 0.5 * 0.4 * 0.98))  # and the number of the region for a small town in it

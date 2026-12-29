@@ -89,6 +89,15 @@ def people(year: int) -> np.ndarray:
     return out
 
 
+@lru_cache(maxsize=1)
+def counted() -> np.ndarray:
+    """Which places have an official count of their own. The count of a region or country with towns is only their sum."""
+    t = places.table()
+    own = np.r_[False, t.people.notna()]
+    own[np.r_[0, t.parent]] = False
+    return own
+
+
 def whole(place: int, year: int) -> pd.Series:
     """The people of a place and of each place in it, by id."""
     ids = places.family(place)

@@ -17,8 +17,10 @@ def tiff(cells: dict, size: int) -> bytes:
     across, down = -(-width // TILE), -(-height // TILE)
     tiles = {}
     for (col, row), people in cells.items():
-        tile = tiles.setdefault((row // TILE) * across + col // TILE, np.full((TILE, TILE), -200.0))
-        tile[row % TILE, col % TILE] = people
+        key = (row // TILE) * across + col // TILE
+        if key not in tiles:
+            tiles[key] = np.full((TILE, TILE), -200.0)
+        tiles[key][row % TILE, col % TILE] = people
     big = size == 100  # the real 100 m files are BigTIFF, the others aren't
     count, offset = ("<Q", "<Q") if big else ("<H", "<I")
     codes = {2: "s", 3: "H", 4: "I", 12: "d", 16: "Q"}

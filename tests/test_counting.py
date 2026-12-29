@@ -1,26 +1,10 @@
 import numpy as np
 import pandas as pd
 import pytest
+from helpers import box_around, squares_of
 from shapely.geometry import box
 
-from waterneed import counting, places, projection, shapes, squares
-
-
-def squares_of(place):
-    """All squares of a place, as a list of (column, row)."""
-    out = []
-    for x, y in squares.tiles_with([place]):
-        rows, cols = np.nonzero(squares.tile(x, y) == place)
-        out += [(x * 512 + int(c), y * 512 + int(r)) for r, c in zip(rows, cols)]
-    return out
-
-
-def box_around(cells):
-    """A box in degrees that holds these squares, and more around them."""
-    cols, rows = np.array(cells).T
-    lon, lat = projection.to_lonlat(projection.WEST + np.array([cols.min(), cols.max() + 1, cols.min(), cols.max() + 1]) * 1000,
-                                    projection.NORTH - np.array([rows.min(), rows.min(), rows.max() + 1, rows.max() + 1]) * 1000)
-    return shapes.polygons(shapes.from_box((lon.min(), lat.min(), lon.max(), lat.max())))
+from waterneed import counting, places, projection, shapes
 
 
 @pytest.fixture

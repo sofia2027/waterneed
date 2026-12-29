@@ -85,6 +85,7 @@ def which_country(text: str) -> str:
     raise PlaceError(f'"{text}" isn\'t a country that waterneed knows.{hint}')
 
 
+@lru_cache(maxsize=None)
 def country_name(code: str) -> str:
     t = table()
     return t.name[(t.level == COUNTRY) & (t.country == code)].iloc[0]
