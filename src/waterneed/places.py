@@ -6,7 +6,7 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from difflib import get_close_matches
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -85,7 +85,7 @@ def which_country(text: str) -> str:
     raise PlaceError(f'"{text}" isn\'t a country that waterneed knows.{hint}')
 
 
-@lru_cache(maxsize=None)
+@cache
 def country_name(code: str) -> str:
     t = table()
     return t.name[(t.level == COUNTRY) & (t.country == code)].iloc[0]
@@ -103,7 +103,7 @@ def _or(words: list[str]) -> str:
     return " or ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
 
 
-@lru_cache(maxsize=None)
+@cache
 def _names(country: str | None) -> tuple[dict, dict]:
     """Two lists of names of the regions and towns: exact ones, and ones without words such as "County" or "La"."""
     t = table()

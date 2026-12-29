@@ -115,3 +115,9 @@ def test_boxes():
 def test_boxes_that_can_not_work(edges, words):
     with pytest.raises(ValueError, match=words):
         shapes.from_box(edges)
+
+
+def test_a_latitude_beyond_the_pole_is_not_called_metres():
+    with pytest.raises(ValueError, match="latitudes from -90 to 90") as problem:
+        shapes.from_box((5, 80, 6, 91))
+    assert "(6, 91)" in str(problem.value) and "metres" not in str(problem.value)

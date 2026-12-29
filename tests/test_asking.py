@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import geopandas as gpd
 import pytest
 from helpers import settle
@@ -100,9 +103,8 @@ def test_what_to_cite(capsys):
 
 
 def test_the_version_is_the_one_of_the_package():
-    import tomllib
-    from pathlib import Path
-    assert tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == wn.__version__
+    project = (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    assert re.search(r'^version = "(.+)"$', project, re.MULTILINE)[1] == wn.__version__
 
 
 def test_a_box_over_a_country_without_towns(store):

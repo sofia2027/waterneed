@@ -110,7 +110,7 @@ def test_an_area_that_ends_at_the_sea_keeps_its_people(store):
         if c == coast:  # the people of the water half live on the land half
             fine.update({(c * 10 + i, r * 10 + j): each / 50 for i in range(5) for j in range(10)})
     store.put(2025, fine, size=100)
-    west, south, east, north = edges(cells)
+    west, south, _, north = edges(cells)
     shore = projection.to_lonlat(np.full(2, projection.WEST + coast * 1000 + 500.0), projection.NORTH - np.array([min(r for _, r in cells), max(r for _, r in cells) + 1]) * 1000.0)
     area = Polygon([(west - 0.6, south), (shore[0][1], shore[1][1]), (shore[0][0], shore[1][0]), (west - 0.6, north)])
     people = counting.area(shapes.polygons(area), 2025)

@@ -82,9 +82,12 @@ def _collect(shape: dict, found: Polygons) -> None:
 def _check_degrees(points: np.ndarray) -> None:
     if not np.isfinite(points).all():
         raise ValueError("Some coordinates aren't numbers.")
-    if np.abs(points[:, 0]).max() > 360 or np.abs(points[:, 1]).max() > 90:
-        raise ValueError("Coordinates have to be in degrees: longitudes from -180 to 180, latitudes from -90 to 90. Yours look like metres. "
-                         "With geopandas, set the coordinate system of the shape (set_crs), and waterneed changes it to degrees.")
+    far = (np.abs(points) / [360, 90]).max(axis=1)
+    if far.max() > 1:
+        text = "Coordinates have to be in degrees: longitudes from -180 to 180, latitudes from -90 to 90."
+        if far.max() > 10:
+            raise ValueError(f"{text} Yours look like metres. With geopandas, set the coordinate system of the shape (set_crs), and waterneed changes it to degrees.")
+        raise ValueError(f"{text} One of yours is ({{:g}}, {{:g}}).".format(*points[far.argmax()]))
 
 
 def cover(shape: Polygons, size: int = 1000) -> Iterator[tuple[tuple[int, int], np.ndarray]]:

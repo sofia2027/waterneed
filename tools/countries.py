@@ -17,7 +17,6 @@ import warnings
 
 import numpy as np
 import pandas as pd
-
 import sources
 
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -57,7 +56,7 @@ def eurostat() -> pd.DataFrame:
 
 def nations() -> pd.DataFrame:
     def long(name: str, column: str) -> pd.DataFrame:
-        d = pd.read_excel(sources.RAW / name / "file.xlsx", sheet_name="Data", header=None)
+        d = pd.read_excel(sources.file(name), sheet_name="Data", header=None)
         top = next(i for i in range(12) if (pd.to_numeric(d.iloc[i], errors="coerce").between(1990, 2030)).sum() > 8)
         d.columns = [int(x) if str(x).replace(".0", "").isdigit() else f"{str(x).strip()}#{k}" for k, x in enumerate(d.iloc[top])]
         years = [x for x in d.columns if isinstance(x, int)]

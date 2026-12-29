@@ -17,7 +17,6 @@ from concurrent.futures import ThreadPoolExecutor
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-
 import sources
 
 warnings.filterwarnings("ignore", message=".*parse is deprecated.*")

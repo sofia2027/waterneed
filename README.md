@@ -112,8 +112,11 @@ the flow of the river.
 | to know where the numbers come from | `wn.sources()` |
 | to know what to cite | `wn.citation(need)` |
 
-A shape can be GeoJSON, a shapely shape or a GeoDataFrame in any coordinate system. If two places have
-the same name, waterneed shows both and asks which one you mean. `region=` or `code=` makes the choice.
+Most countries have towns, and some have counties, districts or regions: [this table](#countries) tells. Many names
+also work in English, such as Munich or Milan. If two places have the same name, waterneed shows both and asks which one
+you mean. `region=` or `code=` makes the choice.
+
+A shape can be GeoJSON, a shapely shape or a GeoDataFrame in any coordinate system.
 
 ## What you get
 
@@ -202,11 +205,11 @@ average. The one of waterneed is within 2% of it, each time.
 neighbouring towns. Half of the answers were off by 0.2% or less, and nine in ten by 1.1% or less. With the population
 map alone, it would have been 4.7% and 14.4%. The largest errors are in small areas right beside a larger town.
 
-**The range holds.** It was learned from real towns: how far a number of the region is from the one of the town,
-how much the litres change over the years, how far the map is from the counts. Then each country was tested with a
-range learned from the others. When the litres were the unsure part, the real number was inside in 88 to 91% of
-the cases. When the people came from the map alone, it was 85% on average, but only 60% in Portugal and 68% in
-France. So for a small place in a country without official counts, the range can be too narrow.
+**The range holds on average, but not everywhere.** It was learned from real towns: how far a number of the region is
+from the one of the town, how much the litres change over the years, how far the map is from the counts. Then each
+country was tested with a range learned from the others. When the litres were the unsure part, the real number was
+inside in 88 to 91% of the cases. When the people came from the map alone, it was 85% on average, but only 60% in
+Portugal and 68% in France. So for a small place in a country without official counts, the range can be too narrow.
 
 [How this was measured, and how to repeat it](https://github.com/sofia2027/waterneed/tree/main/benchmarks)
 
@@ -267,15 +270,17 @@ Does your office publish litres for each town, under open terms? Please
 - **Old numbers.** The litres of the United States are of 2015, and Italy's are of 2018. I found nothing newer for each
   town or county. When you ask for another year, the people change, but the litres stay the same.
 - **Parts of a town.** The litres are the average of the whole town. Two quarters of the same city can differ a lot.
+- **Edges.** For a small area right beside a larger town, the number of people can be 10 to 20% off. And in an area above
+  50,000 km² that ends at a coast, about 1% of the people can be missing.
 - **The United Kingdom** gets the number of England.
 - **Tomorrow.** From 2025 on, the map is a projection. It ends in 2030.
 
 ## What it loads
 
 The tables come with the library, 3.6 MB in all, so towns, regions and countries work without internet. A box or a
-shape loads its pieces of the population map from the public store of the European Commission. That is one to a
-few MB, and takes a few seconds. The pieces stay in memory until you close Python, and nothing is written to your disk. You need no
-account and no key.
+shape loads its pieces of the population map from the public store of the European Commission. That is usually 1 to 5
+MB, and takes a few seconds. The pieces stay in memory until you close Python, and nothing is written to your disk.
+You need no account and no key.
 
 ## Credits
 

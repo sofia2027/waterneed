@@ -4,13 +4,11 @@ Spain (outside Catalonia), Sweden, Canada and Malaysia. Columns as in tables.py,
 """
 
 import html
-import io
 import json
 import re
 import zipfile
 
 import pandas as pd
-
 import sources
 from countries import flat
 from tables import COLUMNS, OUT, number
@@ -26,7 +24,7 @@ SPAIN = {  # name of the statistics office: code
 def spain() -> pd.DataFrame:
     """Homes, per resident, 2024."""
     page = sources.answer("es_water", "https://ine.es/dyngs/Prensa/ESSA2024.htm")
-    cell = html.unescape(re.search(r'<textarea[^>]*"tabla4_data"[^>]*>(.*?)</textarea>', page, re.S).group(1))
+    cell = html.unescape(re.search(r'<textarea[^>]*"tabla4_data"[^>]*>(.*?)</textarea>', page, re.DOTALL).group(1))
     j = json.loads(cell)
     if j["category"][:2] != ["Año 2024", "Variación bienal (en %)"]:
         raise ValueError(f"Spain: the table has changed: {j['category'][:3]}")

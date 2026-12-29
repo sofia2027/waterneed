@@ -145,7 +145,7 @@ class _File:
         part = self.head[first:first + count] if first + count <= len(self.head) else _ask(self.url, first, count)
         return struct.unpack(f"<{many * self.across}{kind}", part)
 
-    @lru_cache(maxsize=300)
+    @lru_cache(maxsize=300)  # noqa: B019  the few files stay in memory anyway, see _file
     def packed(self, column: int, row: int) -> bytes:
         """A tile as it lies in the store, checked. Empty when it has only sea."""
         place, length = (list_[column] for list_ in self.lists[row])

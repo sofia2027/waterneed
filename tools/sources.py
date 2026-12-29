@@ -47,12 +47,15 @@ FILES = {
     "pt_borders": "https://raw.githubusercontent.com/nmota/caop_GeoJSON/master/Portugal_Municipalities.geojson",
     # Norway, Catalonia
     "no_borders": "https://nedlasting.geonorge.no/geonorge/Basisdata/Kommuner/GeoJSON/Basisdata_0000_Norge_25833_Kommuner_GeoJSON.zip",
-    "ct_borders": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/ESP/ADM3/geoBoundaries-ESP-ADM3.geojson",
+    "ct_borders": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/ESP/ADM3/geoBoundaries-ESP-ADM3_simplified.geojson",
     # The world
     "world": "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip",
     "regions": "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip",
     "ca_water": "https://www150.statcan.gc.ca/n1/tbl/csv/38100271-eng.zip",
     "my_people": "https://storage.dosm.gov.my/population/population_state.csv",
+    "un_homes": "https://unstats.un.org/unsd/envstats/Questionnaires/2024/Tables/Net freshwater supplied by water supply industry to households.xlsx",
+    "un_all": "https://unstats.un.org/unsd/envstats/Questionnaires/2024/Tables/Net freshwater supplied by water supply industry.xlsx",
+    "un_people": "https://unstats.un.org/unsd/envstats/Questionnaires/2024/Tables/Total population supplied by water supply industry.xlsx",
     # Only for the pictures of the guide
     "lakes": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_lakes.zip",
     "font_title": "https://raw.githubusercontent.com/adobe-fonts/source-serif/release/TTF/SourceSerif4Display-SemiboldIt.ttf",
@@ -72,8 +75,7 @@ def file(name: str) -> pathlib.Path:
             answer.raise_for_status()
             part = path.with_name(path.name + ".part")
             with open(part, "wb") as out:
-                for block in answer.iter_content(1 << 20):
-                    out.write(block)
+                out.writelines(answer.iter_content(1 << 20))
         part.replace(path)
     return path
 

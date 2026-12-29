@@ -114,9 +114,8 @@ def area_and_map() -> tuple[pd.DataFrame, pd.DataFrame]:
     return pd.concat(area, ignore_index=True), on_map
 
 
-def moved() -> pd.DataFrame:
-    """Old and newer counts of the same towns, the first moved to the year of the second by the library."""
-    t = places.table()
+def old_counts() -> dict:
+    """The official counts of the towns in several years. Each country has a function that takes the year."""
     french = pd.read_excel(sources.file("fr_people"), sheet_name=0, header=5, dtype=str).set_index("CODGEO")
     def france(year):
         column = f"PMUN{year}" if year >= 2006 else next(c for c in french if c[:4] in ("PSDC", "PTOT") and c.endswith(str(year)[2:]) and len(c) <= 8)
@@ -124,20 +123,31 @@ def moved() -> pd.DataFrame:
     us = pd.read_csv(sources.file("us_people"), encoding="latin1", dtype={"STATE": str, "COUNTY": str})
     us.index = us.STATE + us.COUNTY
     italian = {2019: "it_people19", 2026: "it_people"}
-    counts = {"IT": lambda y: number(italy_people(italian[y])["Totale"]), "US": lambda y: us[f"POPESTIMATE{y}"].astype(float), "FR": france}
+    return {"IT": lambda y: number(italy_people(italian[y])["Totale"]), "US": lambda y: us[f"POPESTIMATE{y}"].astype(float), "FR": france}
+
+
+def moved_towns(counts: dict, country: str, a: int, b: int) -> pd.DataFrame:
+    """Each town with its count of year a, moved to year b by the library, and its real count of year b."""
+    t = places.table()
+    ids = t.index[(t.country == country) & (t.level == places.TOWN)]
+    old, new = (counts[country](y).reindex(t.code[ids]).to_numpy() for y in (a, b))
+    ok = (old > 0) & (new > 0)
+    ids = ids[ok]
+    fake = t.assign(people=np.nan, people_year=np.nan)
+    fake.loc[ids, ["people", "people_year"]] = np.c_[old[ok], np.full(len(ids), a)]
+    return pd.DataFrame({"parent": t.parent[ids], "old": old[ok], "now": counting.moved(fake, *counting._maps(), b)[ids], "new": new[ok]}, ids)
+
+
+def moved() -> pd.DataFrame:
+    """Old and newer counts of the same towns, the first moved to the year of the second by the library."""
+    counts = old_counts()
     pairs = [("IT", 2019, 2026), ("IT", 2026, 2019), ("US", 2021, 2025), ("US", 2025, 2021), ("US", 2023, 2025)]
     pairs += [("FR", 2025, y) for y in (2023, 2020, 2015, 2010, 2006, 1999, 1990, 1982, 1975)] + [("FR", y, 2025) for y in (2015, 2006)]
     out = []
     for country, a, b in pairs:
-        ids = t.index[(t.country == country) & (t.level == places.TOWN)]
-        old, new = (counts[country](y).reindex(t.code[ids]).to_numpy() for y in (a, b))
-        ok = (old > 0) & (new > 0)
-        fake = t.assign(people=np.nan, people_year=np.nan)
-        fake.loc[ids[ok], ["people", "people_year"]] = np.c_[old[ok], np.full(ok.sum(), a)]
-        now = counting.moved(fake, *counting._maps(), b)[ids[ok]]
-        d = pd.DataFrame({"now": now, "new": new[ok]})
-        for group in (np.arange(len(d)), t.parent[ids[ok]].to_numpy(), np.zeros(len(d))):
-            g = d.groupby(group).sum()
+        d = moved_towns(counts, country, a, b)
+        for group in (np.arange(len(d)), d.parent.to_numpy(), np.zeros(len(d))):
+            g = d[["now", "new"]].groupby(group).sum()
             out.append(pd.DataFrame({"country": country, "years": abs(b - a), "people": g.new, "off": np.log(g.new / g.now)}))
     return pd.concat(out, ignore_index=True)
 
