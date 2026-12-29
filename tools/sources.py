@@ -26,7 +26,6 @@ FILES = {
     "fr_members": "https://www.services.eaufrance.fr/documents/serviceMembers/CompositionCommunaleServices_AEP_2024.zip",
     "fr_people": "https://www.insee.fr/fr/statistiques/fichier/3698339/base-pop-historiques-1876-2025.xlsx",
     "fr_people22": "https://www.insee.fr/fr/statistiques/fichier/8290591/ensemble.zip",
-    "fr_borders": "https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2024/geojson/communes-50m.geojson.gz",
     # Italy
     "it_people": "https://demo.istat.it/data/posas/POSAS_2026_it_Comuni.zip",
     "it_people19": "https://demo.istat.it/data/posas/POSAS_2019_it_Comuni.zip",
