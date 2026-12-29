@@ -113,6 +113,6 @@ def _same_name(place: int) -> tuple:
     row = t.loc[place]
     if row.level != places.TOWN:
         return ()
-    others = t[(t.country == row.country) & (t.level == places.REGION) & (t.name == row["name"])]
+    others = t[(t.country == row.country) & (t.level == places.REGION) & (t.name == row["name"]) & (t.people != row.people)]
     return tuple(f'There\'s also the {r.kind} of {r.name_}, with {r.people:,.0f} people: need(code="{r.code}", country="{places.country_name(r.country)}")'
                  for r in others.rename(columns={"name": "name_"}).itertuples() if r.people == r.people)

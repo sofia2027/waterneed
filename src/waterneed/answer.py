@@ -198,7 +198,7 @@ class Need:
         partly = known.inside < ranges.WHOLE
         if partly.any():
             out.append(f"{partly.sum():,} of the {_unit(known)[0]} {'lies' if partly.sum() == 1 else 'lie'} only partly in the area. Only the people inside are counted." if len(known) > 1
-                       else f"{known['name'].iloc[0]} lies only partly in the area. Only the people inside are counted.")
+                       else f"{_start(known.iloc[0])} lies only partly in the area. Only the people inside are counted.")
         if "gb_water" in set(known.litres_source):
             out.append("The litres are the ones of England, because there is no number for the whole United Kingdom.")
         return out
@@ -206,6 +206,12 @@ class Need:
 
 def _and(words: list[str]) -> str:
     return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
+
+
+def _start(place) -> str:
+    """The name of a place at the start of a sentence: Zakopane, or The United Kingdom."""
+    name = places.the(place.country) if place.level == places.COUNTRY else place["name"]
+    return name[0].upper() + name[1:]
 
 
 def _plain(number: float) -> str:

@@ -101,6 +101,14 @@ def test_an_unknown_name_gets_a_hint(name, country, words):
         places.pick(name, country)
 
 
+def test_an_unknown_town_in_a_country_without_a_number():
+    with pytest.raises(places.PlaceError) as problem:
+        places.pick("Nairobi", "Kenya")
+    assert "no list of towns and no official number" in str(problem.value) and "one number" not in str(problem.value)
+    with pytest.raises(places.PlaceError, match="one number for the whole country"):
+        places.pick("Vienna", "Austria")
+
+
 def test_a_place_with_all_places_in_it():
     t = places.table()
     poland = places.family(places.pick(None, "Poland"))

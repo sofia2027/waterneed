@@ -196,7 +196,8 @@ def _unknown(name: str, country: str | None, region: str | None, loose: list[int
         text += f" Did you mean {_or(list(dict.fromkeys(t.name[list(near)]))[:4])}?"
     this = the(country)
     if known.empty:
-        text += f" For {this} it has one number for the whole country, and no list of towns."
+        has = t.used[pick(country=country)] > 0
+        text += f" For {this} it has " + ("one number for the whole country, and no list of towns." if has else "no list of towns and no official number.")
     elif country == "US":
         text += f" For {this} it knows counties and states, not cities."
     elif country == "ES":

@@ -47,6 +47,8 @@ def test_a_region_with_the_name_of_a_town_is_mentioned():
     assert 'need(code="001", country="Italy")' in str(need) and "province" in str(need)
     assert len(wn.need(code="001", country="Italy").towns) > 300
     assert "There's also" not in str(wn.need("Zakopane", country="Poland"))
+    for city, country in (("Paris", "France"), ("Oslo", "Norway")):  # the only town of its region: the same place twice
+        assert "There's also" not in str(wn.need(city, country=country))
 
 
 def test_only_the_people():

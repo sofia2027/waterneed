@@ -53,6 +53,11 @@ FILES = {
     "regions": "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip",
     "ca_water": "https://www150.statcan.gc.ca/n1/tbl/csv/38100271-eng.zip",
     "my_people": "https://storage.dosm.gov.my/population/population_state.csv",
+    # Only for the pictures of the guide
+    "lakes": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_lakes.zip",
+    "font_title": "https://raw.githubusercontent.com/adobe-fonts/source-serif/release/TTF/SourceSerif4Display-SemiboldIt.ttf",
+    "font_text": "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-Regular.ttf",
+    "font_bold": "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-SemiBold.ttf",
 }
 
 

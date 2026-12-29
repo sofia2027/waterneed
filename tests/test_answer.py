@@ -150,6 +150,13 @@ def test_lists_of_countries(store):
     assert "for Jamaica and Haiti, so it gives no m³" in str(wn.need(box=(-79, 17, -71, 21)))
 
 
+def test_a_part_of_a_country_with_one_number(store):
+    london = {c: 100.0 for c in squares_of(places.pick(country="United Kingdom"))}
+    store.put(2025, london)
+    text = str(wn.need(box=(-3.0, 51.0, 0.3, 53.0)))
+    assert "Note: The United Kingdom lies only partly in the area." in text and "ones of England" in text
+
+
 def test_a_part_of_a_town_is_less_sure(store):
     shape = settle(store, ("Zakopane", "Poland"))
     west, south, east, north = shape.bounds
