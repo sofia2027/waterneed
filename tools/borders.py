@@ -8,10 +8,11 @@ import re
 import sys
 import unicodedata
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 import geopandas as gpd
 import pandas as pd
-from sources import ROOT, file
+from sources import ROOT, answer, file
 
 MAP = "ESRI:54009"
 OUT = ROOT / "build" / "borders"
@@ -33,8 +34,23 @@ def plain(name: str) -> str:
 
 
 def france() -> gpd.GeoDataFrame:
-    g = gpd.read_file(f"/vsigzip/{file('fr_borders').as_posix()}")
-    return g[~g.code.str.fullmatch(r"751\d\d|132\d\d|6938\d")]  # the districts of Paris, Marseille and Lyon
+    """The newest borders of the mapping agency IGN. Towns that merged since 2024 come from its borders of 2024."""
+    def ask(name: str, layer: str, **more) -> gpd.GeoDataFrame:
+        j = answer(f"fr_ign/{name}", "https://data.geopf.fr/wfs/ows", {
+            "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": layer, "OUTPUTFORMAT": "application/json", "SRSNAME": "EPSG:4326", **more})
+        return gpd.GeoDataFrame.from_features(j["features"], crs=4326)
+
+    with ThreadPoolExecutor(3) as pool:
+        now = pd.concat(pool.map(lambda i: ask(f"now_{i}", "ADMINEXPRESS-COG-CARTO.LATEST:commune", COUNT=2500, STARTINDEX=i * 2500, SORTBY="code_insee"), range(14)))
+    now = now.rename(columns={"code_insee": "code"})[["code", "geometry"]]
+    table = pd.read_csv(ROOT / "build/tables/FR.csv", dtype={"code": str}, keep_default_na=False).code
+    gone = sorted(set(table) - set(now.code))
+    old = ask("2024", "ADMINEXPRESS-COG.2024:commune", CQL_FILTER="insee_com IN ('" + "','".join(gone) + "')").rename(columns={"insee_com": "code"})[["code", "geometry"]]
+    # The town that they are a part of now takes what is left of the new town.
+    new = ~now.code.isin(table) | now.intersects(old.union_all())
+    rest = now[new].assign(geometry=now.geometry[new].difference(old.union_all().buffer(0.001)))
+    print(f"France: {len(now)} towns now, {now.code.nunique()} codes; {len(gone)} towns of 2024 are gone, {len(old)} of them found: {gone[:8]}")
+    return pd.concat([now[~new], rest, old], ignore_index=True)
 
 
 def italy() -> gpd.GeoDataFrame:

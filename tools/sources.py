@@ -19,6 +19,10 @@ WEB.headers["User-Agent"] = "Mozilla/5.0 (compatible; research-script/1.0)"
 FILES = {
     # France
     "fr_services": "https://www.services.eaufrance.fr/documents/openData/SISPEA_FR_2024_AEP.zip",
+    "fr_services25": "https://www.services.eaufrance.fr/documents/openData/SISPEA_FR_2025_AEP.zip",
+    "fr_services22": "https://www.services.eaufrance.fr/documents/openData/SISPEA_FR_2022_AEP.zip",  # these three only for years.py
+    "fr_services19": "https://www.services.eaufrance.fr/documents/openData/SISPEA_FR_2019_AEP.zip",
+    "fr_services16": "https://www.services.eaufrance.fr/documents/openData/SISPEA_FR_2016_AEP.zip",
     "fr_members": "https://www.services.eaufrance.fr/documents/serviceMembers/CompositionCommunaleServices_AEP_2024.zip",
     "fr_people": "https://www.insee.fr/fr/statistiques/fichier/3698339/base-pop-historiques-1876-2025.xlsx",
     "fr_people22": "https://www.insee.fr/fr/statistiques/fichier/8290591/ensemble.zip",

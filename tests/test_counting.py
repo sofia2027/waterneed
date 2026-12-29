@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 from shapely.geometry import box
 
@@ -27,56 +28,84 @@ def zakopane():
     return places.pick("Zakopane", "Poland")
 
 
-def test_an_official_count_of_the_same_year_needs_no_map(store, zakopane):
+@pytest.fixture
+def small():
+    """A country with a region of three towns and a region without towns, and the maps of 2020, 2025 and 2030."""
+    table = pd.DataFrame({"parent": [0, 1, 1, 2, 2, 2], "level": [0, 1, 1, 2, 2, 2], "people": [np.nan, np.nan, 5000, 1000, 2000, 300],
+                          "people_year": [np.nan, np.nan, 2025, 2025, 2020, 2025]}, index=range(1, 7))
+    maps = np.array([[0, 0, 0], [70, 70, 70], [0, 0, 0], [4000, 4000, 4400], [900, 1000, 2000], [1000, 1000, 1000], [5, 5, 50]], float)  # row 0 = no place
+    return table, maps, [2020, 2025, 2030]
+
+
+def test_the_count_of_the_same_year_is_left_alone(small):
+    people = counting.moved(*small, 2025)
+    assert (people[3], people[4], people[6]) == (5000, 1000, 300)
+    assert people[1] == 70  # squares without a town: the people on the map
+
+
+def test_a_town_follows_its_region_and_a_third_of_its_own_difference(small):
+    people = counting.moved(*small, 2030)
+    region = (2000 + 1000 + 50) / (1000 + 1000 + 5)
+    assert people[4] == pytest.approx(1000 * region ** (2 / 3) * 2 ** (1 / 3))
+    since_2020 = (2000 + 1000 + 50) / (900 + 1000 + 5)
+    assert people[5] == pytest.approx(2000 * since_2020 ** (2 / 3))
+    assert people[6] == pytest.approx(300 * region)  # five people on the map say nothing about a change
+
+
+def test_a_region_without_towns_follows_its_own_change(small):
+    assert counting.moved(*small, 2030)[3] == pytest.approx(5000 * 1.1)
+
+
+def test_a_year_between_two_maps(small):
+    region = (1400 + 1000 + 23) / (1000 + 1000 + 5)
+    assert counting.moved(*small, 2027)[4] == pytest.approx(1000 * region ** (2 / 3) * 1.4 ** (1 / 3))
+
+
+def test_the_people_on_the_map_are_in_the_library():
+    maps = counting.on_map(2025)
+    assert len(maps) == len(places.table()) + 1 and (maps >= 0).all()
+    assert maps.sum() == pytest.approx(8.19e9, rel=0.01)
+    assert counting.on_map(1975).sum() == pytest.approx(4.07e9, rel=0.02)
+
+
+def test_whole_places_need_no_internet(store, zakopane):
     t = places.table()
-    count = counting.whole(zakopane, int(t.people_year[zakopane]))
-    assert count.to_dict() == {zakopane: t.people[zakopane]}
+    assert counting.whole(zakopane, int(t.people_year[zakopane])).to_dict() == {zakopane: t.people[zakopane]}
+    poland = counting.whole(places.pick(country="Poland"), 2030)
+    assert 35e6 < poland.sum() < 39e6 and len(poland) > 2400
+    austria = places.pick(country="Austria")
+    assert counting.whole(austria, 2025)[austria] == pytest.approx(9e6, rel=0.05)
     assert store.asked == 0
 
 
-def test_a_count_moves_with_the_map(store, zakopane):
-    t, cells = places.table(), squares_of(zakopane)
-    share = t.on_map[zakopane] / len(cells)
-    store.put(2025, dict.fromkeys(cells, share))
-    store.put(2030, dict.fromkeys(cells, share * 1.1))
-    assert t.people_year[zakopane] == 2025
-    assert counting.whole(zakopane, 2030)[zakopane] == pytest.approx(t.people[zakopane] * 1.1)
-    assert counting.whole(zakopane, 2029)[zakopane] == pytest.approx(t.people[zakopane] * 1.08)
-
-
-def test_a_country_without_a_count_takes_the_map(store):
-    austria = places.pick(country="Austria")
-    cells = squares_of(austria)[:1000]
-    store.put(2025, dict.fromkeys(cells, 9.0))
-    assert counting.whole(austria, 2025).to_dict() == {austria: 9000.0}
-
-
-def test_an_area_around_a_town_has_the_people_of_the_town(store, zakopane):
-    t, cells = places.table(), squares_of(zakopane)
-    store.put(2025, dict.fromkeys(cells, t.on_map[zakopane] / len(cells)))
-    people = counting.area(box_around(cells), 2025, size=1000)
-    assert people[zakopane] == pytest.approx(t.people[zakopane], rel=1e-3)
-    assert people.sum() == pytest.approx(t.people[zakopane], rel=1e-3)  # nobody lives in the squares of the neighbours
+@pytest.mark.parametrize("year", [2025, 2030])
+def test_an_area_around_a_town_has_the_people_of_the_town(store, zakopane, year):
+    cells = squares_of(zakopane)
+    store.put(year, dict.fromkeys(cells, counting.on_map(year)[zakopane] / len(cells)))
+    people = counting.area(box_around(cells), year, size=1000)
+    assert people[zakopane] == pytest.approx(counting.whole(zakopane, year)[zakopane], rel=1e-6)
+    assert people.sum() == pytest.approx(people[zakopane], rel=1e-6)  # nobody lives in the squares of the neighbours
 
 
 def test_a_part_of_a_town_has_a_part_of_its_people(store, zakopane):
-    t, cells = places.table(), squares_of(zakopane)
-    store.put(2025, dict.fromkeys(cells, t.on_map[zakopane] / len(cells)))
+    cells = squares_of(zakopane)
+    store.put(2025, dict.fromkeys(cells, counting.on_map(2025)[zakopane] / len(cells)))
     middle = int(np.median([r for _, r in cells]))  # cut along a parallel, which is a straight line on this map
     north = [(c, r) for c, r in cells if r < middle]
     lat = float(projection.to_lonlat(np.array([0.0]), np.array([projection.NORTH - middle * 1000.0]))[1][0])
     ring = box_around(cells)[0][0]
     upper = shapes.polygons(box(ring[:, 0].min(), lat, ring[:, 0].max(), ring[:, 1].max()))
-    assert counting.area(upper, 2025, size=1000)[zakopane] == pytest.approx(t.people[zakopane] * len(north) / len(cells), rel=1e-3)
+    whole = counting.whole(zakopane, 2025)[zakopane]
+    assert counting.area(upper, 2025, size=1000)[zakopane] == pytest.approx(whole * len(north) / len(cells), rel=1e-3)
 
 
 def test_the_finer_map_gives_the_same_town(store, zakopane):
-    t, cells = places.table(), squares_of(zakopane)
-    small = {(c * 10 + i, r * 10 + j): t.on_map[zakopane] / len(cells) / 100 for c, r in cells for i in range(10) for j in range(10)}
-    store.put(2025, small, size=100)
+    cells = squares_of(zakopane)
+    each = counting.on_map(2025)[zakopane] / len(cells) / 100
+    store.put(2025, {(c * 10 + i, r * 10 + j): each for c, r in cells for i in range(10) for j in range(10)}, size=100)
     people = counting.area(box_around(cells), 2025, size=100)
-    assert people[zakopane] == pytest.approx(t.people[zakopane], rel=1e-3)
-    assert people.sum() == pytest.approx(t.people[zakopane], rel=1e-3)
+    assert people[zakopane] == pytest.approx(counting.whole(zakopane, 2025)[zakopane], rel=1e-6)
+    assert people.sum() == pytest.approx(people[zakopane], rel=1e-6)
 
 
 def test_small_areas_use_the_finer_map():

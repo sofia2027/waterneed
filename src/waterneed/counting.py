@@ -1,56 +1,98 @@
-"""How many people live in each town of a place or an area.
+"""How many people live in each town of a place or an area, in any year from 1975 to 2030.
 
 The official count says how many people a town has. The population map says where in the town they
-live, and how their number changes over the years. So the map is matched to the count: if a town has
-5% more people in the count than on the map of the same year, each of its squares gets 5% more.
+live, and how their number changes over the years. The two are matched:
+
+* If a town has 5% more people in the count than on the map, each of its squares gets 5% more.
+* A count moves to another year with the change on the map: the change of the town's region, and one
+  third of what the town itself does differently. In tests with old counts from Italy, France and the
+  USA this was better than the change of the town alone, and better than an old count left as it is.
+
+The people that the map shows in each place are in the library, for all maps. So only boxes and shapes
+have to read the map itself.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from . import places, population, shapes, squares
 
-SMALL = 500  # km²; for smaller areas the map with squares of 100 m is used
+FILE = Path(__file__).parent / "data" / "on_map.npz"
+OWN = 1 / 3  # the part of a town's own difference from its region that counts
 FEW = 20     # people; with fewer on the map, a town can't be matched
+SMALL = 500  # km²; for smaller areas the map with squares of 100 m is used
 TILE = squares.TILE
 
 
-def on_map(ids: Iterable[int], year: int) -> np.ndarray:
-    """The people that the 1 km map shows in the squares of each place, without any match."""
-    ids = np.asarray(ids, int)
-    total = np.zeros(len(places.table()) + 1)
-    for key, people in population.tiles(squares.tiles_with(ids), year):
-        total += np.bincount(squares.tile(*key).ravel(), people.ravel(), len(total))
-    return total[ids]
+@lru_cache(maxsize=1)
+def _maps() -> tuple[np.ndarray, np.ndarray]:
+    """The people that each map shows in the squares of each place, and the years of the maps. Made by tools/match_people.py."""
+    with np.load(FILE) as file:
+        return unpack(file["packed"]), file["years"]
+
+
+def pack(maps: np.ndarray) -> np.ndarray:
+    """Numbers of people with an accuracy of 0.05%: logarithms, as the difference to the map before."""
+    return np.diff(np.round(np.log1p(maps) * 1000).astype("int32"), axis=1, prepend=0).astype("int16").T
+
+
+def unpack(packed: np.ndarray) -> np.ndarray:
+    return np.expm1(np.cumsum(packed.T, axis=1, dtype="int32") / 1000)
+
+
+def _at(maps: np.ndarray, years: np.ndarray, year: float) -> np.ndarray:
+    """One column for any year, on a straight line between two maps."""
+    i = int(np.clip(np.searchsorted(years, year, "right") - 1, 0, len(years) - 2))
+    share = (year - years[i]) / (years[i + 1] - years[i])
+    return maps[:, i] * (1 - share) + maps[:, i + 1] * share
+
+
+def on_map(year: int) -> np.ndarray:
+    """The people on the map in the squares of each place. Position = id, 0 = people in no place."""
+    return _at(*_maps(), year)
+
+
+def moved(table: pd.DataFrame, maps: np.ndarray, years: np.ndarray, year: int) -> np.ndarray:
+    """The people of each place in ``year``, without the places in it. Without an official count: the people on the map."""
+    parent = np.r_[0, table.parent]
+    town = np.r_[-1, table.level] == places.TOWN
+    count, counted = np.r_[np.nan, table.people.astype(float)], np.r_[np.nan, table.people_year.astype(float)]
+    count[parent] = np.nan  # the count of a region or country is the sum of its towns
+    region = np.where(town, parent, np.arange(len(parent)))
+    now = _at(maps, years, year)
+    all_now = np.bincount(region, now, len(now))[region]
+    out = now.copy()
+    for then in np.unique(counted[~np.isnan(count)]):
+        rows = np.flatnonzero((counted == then) & ~np.isnan(count))
+        if then == year:
+            out[rows] = count[rows]
+            continue
+        before = _at(maps, years, then)
+        all_before = np.bincount(region, before, len(before))[region]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            wide = np.where((all_before >= FEW) & (all_now >= FEW), all_now / all_before, 1)
+            own = np.where((before >= FEW) & (now >= FEW), now / before, wide)
+        out[rows] = (count * np.where(town, wide ** (1 - OWN) * own ** OWN, own))[rows]
+    return out
+
+
+@lru_cache(maxsize=16)
+def people(year: int) -> np.ndarray:
+    """The people of each place in one year, without the places in it. Position = id, 0 = people in no place."""
+    out = moved(places.table(), *_maps(), year)
+    out.flags.writeable = False
+    return out
 
 
 def whole(place: int, year: int) -> pd.Series:
-    """The people of a place and of each place in it, by id. The map is only loaded where a count is of another year."""
+    """The people of a place and of each place in it, by id."""
     ids = places.family(place)
-    t = places.table().loc[ids]
-    single = t.on_map.notna().to_numpy()  # has its own count, not the sum of the towns in it
-    ready = single & (t.people_year == year).to_numpy()
-    people = np.where(ready, t.people, np.nan)
-    todo = ~ready
-    if todo.any():
-        now = on_map(ids[todo], year)
-        then = t.on_map.to_numpy()[todo]
-        with np.errstate(invalid="ignore", divide="ignore"):
-            moved = t.people.to_numpy()[todo] * np.where(then >= FEW, now / then, 1)
-        people[todo] = np.where(single[todo], moved, now)
-    return pd.Series(people, ids)
-
-
-def factors() -> np.ndarray:
-    """People by the official count for each person on the map, for all ids. 1 where there's no count."""
-    t = places.table()
-    with np.errstate(invalid="ignore", divide="ignore"):
-        f = np.where(t.on_map >= FEW, t.people / t.on_map, 1.0)
-    return np.r_[1.0, f]
+    return pd.Series(people(year)[ids], ids)
 
 
 def best_size(shape: shapes.Polygons) -> int:
@@ -71,8 +113,8 @@ def area(shape: shapes.Polygons, year: int, size: int | None = None) -> pd.Serie
 
     def add() -> None:
         shares = dict(part)
-        for key, people in population.tiles(shares, year, size):
-            total[:] += np.bincount(_ids(*key, size).ravel(), (people * shares[key]).ravel(), len(total))
+        for key, here in population.tiles(shares, year, size):
+            total[:] += np.bincount(_ids(*key, size).ravel(), (here * shares[key]).ravel(), len(total))
         part.clear()
 
     for item in shapes.cover(shape, size):
@@ -80,7 +122,9 @@ def area(shape: shapes.Polygons, year: int, size: int | None = None) -> pd.Serie
         if len(part) == 32:  # a part at a time, so that a continent fits into the memory
             add()
     add()
-    total *= factors()
+    seen = on_map(year)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        total *= np.where(seen >= FEW, people(year) / seen, 1)
     found = np.flatnonzero(total > 0)
     return pd.Series(total[found], found)
 
