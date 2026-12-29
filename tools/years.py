@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import sources
-from tables import inside, number, plain
+from tables import comarcas, inside, number, plain
 
 OUT = sources.ROOT / "build" / "years"
 
@@ -56,14 +56,6 @@ def germany() -> pd.DataFrame:
     return pd.DataFrame({"code": d["Schlüssel"].astype(str).str.zfill(5), "year": number(d.ZeitID), "litres": number(d.Wert)})
 
 
-def catalonia() -> pd.DataFrame:
-    d = pd.DataFrame(sources.answer("ct_water", ""))  # loaded by tables.py, with all years
-    d["year"], d["people"], d["m3"] = number(d["any"]), number(d["_01_pob_total"]), number(d["_55_ma_consum_aigua"])
-    d = d[d.codi_municipi.str.fullmatch(r"\d{6}") & (d.m3 > 0) & (d.people > 0)]
-    days = 365 + (d.year % 4 == 0)
-    return pd.DataFrame({"code": d.codi_municipi.str[:5], "year": d.year, "litres": d.m3 * 1000 / d.people / days, "people": d.people})
-
-
 def italy() -> pd.DataFrame:
     d = sources.answer("it_water/years", "https://esploradati.istat.it/SDMXWS/rest/data/12_60_DF_DCCV_CONSACQUA_2?startPeriod=2012&endPeriod=2018",
                        headers={"Accept": "application/vnd.sdmx.data+csv;version=1.0.0"})
@@ -84,7 +76,7 @@ def france(year: int) -> pd.DataFrame:
     return s.assign(litres=s.m3 * 1000 / s.people / 365)[["code", "year", "litres", "people"]]
 
 
-ALL = {"NO": norway, "PT": portugal, "PL": poland, "DE": germany, "CT": catalonia, "IT": italy,
+ALL = {"NO": norway, "PT": portugal, "PL": poland, "DE": germany, "CT": comarcas, "IT": italy,
        **{f"FR{y - 2000}": (lambda y=y: france(y)) for y in (2016, 2019, 2022, 2024)}}
 
 if __name__ == "__main__":

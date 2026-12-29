@@ -22,6 +22,7 @@ import sources
 
 warnings.filterwarnings("ignore", message=".*parse is deprecated.*")
 OUT = sources.ROOT / "build" / "tables"
+CATALONIA = "https://analisi.transparenciacatalunya.cat/resource/"
 COLUMNS = ["code", "name", "kind", "parent", "parent_name", "litres", "year", "people", "people_year"]
 
 
@@ -193,20 +194,26 @@ def poland() -> pd.DataFrame:
 
 
 def catalonia() -> pd.DataFrame:
-    """All delivered tap water per resident, 2024 (366 days)."""
-    j = sources.answer("ct_water", "https://analisi.transparenciacatalunya.cat/resource/8aaj-ypcb.json",
-                       {"$select": "codi_municipi,municipi,codi_comarca,comarca,any,_01_pob_total,_55_ma_consum_aigua", "$limit": 60000})
-    d = pd.DataFrame(j)
-    d["any"], d["people"], d["m3"] = number(d["any"]), number(d["_01_pob_total"]), number(d["_55_ma_consum_aigua"])
-    print("Catalonia: water by year", d[d.m3 > 0].groupby("any").size().tail(3).to_dict(), "people by year", d[d.people > 0].groupby("any").size().tail(3).to_dict())
+    """The towns and their people. For single towns, the only published number also counts factories and private wells, so the
+    litres come from the comarca around them (see below)."""
+    d = pd.DataFrame(sources.answer("ct_people", CATALONIA + "8aaj-ypcb.json", {
+        "$select": "codi_municipi,municipi,codi_comarca,comarca,any,_01_pob_total,_55_ma_consum_aigua", "$limit": 60000}))
+    d["any"], d["people"] = number(d["any"]), number(d["_01_pob_total"])
     d = d[d.codi_municipi.str.fullmatch(r"\d{6}")]
     now = d[d["any"] == 2024].drop_duplicates("codi_municipi")
     t = pd.DataFrame({"code": now.codi_municipi.str[:5], "name": now.municipi, "kind": "municipality",
                       "parent": now.codi_comarca.astype(str).str.zfill(2), "parent_name": now.comarca})
-    t["litres"], t["year"] = (now.m3.where(now.m3 > 0) * 1000 / now.people / 366), 2024
+    t["litres"], t["year"] = np.nan, np.nan
     newest = d[(d.people > 0)].sort_values("any").drop_duplicates("codi_municipi", keep="last").set_index("codi_municipi")
     t["people"], t["people_year"] = now.codi_municipi.map(newest.people), now.codi_municipi.map(newest["any"])
     return t
+
+
+def comarcas() -> pd.DataFrame:
+    """The 43 comarcas of Catalonia since 2012: homes on the public network, per resident."""
+    d = pd.DataFrame(sources.answer("ct_water", CATALONIA + "2gws-ubmt.json", {"$limit": 5000}))
+    t = pd.DataFrame({"code": d.codi_comarca.str.zfill(2), "year": number(d["any"]), "people": number(d["poblaci"])})
+    return t.assign(litres=number(d.dom_stic_xarxa) * 1000 / t.people / (365 + (t.year % 4 == 0)))
 
 
 def germany() -> pd.DataFrame:
@@ -288,7 +295,7 @@ def main(which: list[str]) -> None:
         t["litres"] = t.litres.round(2)
         t.to_csv(OUT / f"{short}.csv", index=False)
         good = t.litres.between(20, 1000)
-        average = np.average(t.litres[good & t.people.notna()], weights=t.people[good & t.people.notna()])
+        average = (t.litres * t.people)[good].sum() / t.people[good].sum() if good.any() else np.nan
         print(f"{short}: {len(t)} places, {int(t.litres.notna().sum())} with a number, {int(good.sum())} between 20 and 1,000, "
               f"average {average:.1f} L, people {t.people.sum():,.0f} ({t.people.isna().sum()} without a count), no parent name {t.parent_name.isna().sum()}, "
               f"no name {t.name.isna().sum()}", flush=True)

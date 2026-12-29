@@ -8,6 +8,7 @@ import re
 import geopandas as gpd
 import pandas as pd
 from sources import ROOT, file
+from tables import comarcas
 
 TABLES = ROOT / "build" / "tables"
 LOW, HIGH = 20, 1000  # litres; official numbers outside are doubtful and not used in averages
@@ -16,7 +17,7 @@ LOW, HIGH = 20, 1000  # litres; official numbers outside are doubtful and not us
 TOWNS = {  # country: (table, what is counted, source, kind of the region)
     "FR": ("FR", "small", "fr_water", "department"), "IT": ("IT", "all", "it_water", "province"),
     "BR": ("BR", "homes", "br_water", "state"), "US": ("US", "homes", "us_water", "state"),
-    "PL": ("PL", "homes", "pl_water", "county"), "ES": ("CT", "all", "ct_water", "comarca"),
+    "PL": ("PL", "homes", "pl_water", "county"), "ES": ("CT", "homes", "ct_water", "comarca"),
     "DE": ("DE", "small", "de_water", "state"), "NO": ("NO", "homes", "no_water", "county"),
     "PT": ("PT", "all", "pt_water", "region"),
 }
@@ -134,8 +135,14 @@ def places() -> pd.DataFrame:
     groups = average(c, ["country", "parent_code"]).reset_index()
     groups = groups.assign(code=groups.parent_code, name=[names[k] for k in zip(groups.country, groups.parent_code)], level=1,
                            kind=groups.country.map({k: v[3] for k, v in TOWNS.items()}))
-    groups["parent_code"] = groups.country.where(groups.country != "ES", "ES-CT")  # these are the comarcas of Catalonia
-    whole = average(pd.concat([c[c.country != "ES"], b]), ["country"])  # Catalonia's own number counts homes only, like the rest of Spain
+    spain = groups.country == "ES"  # these are the comarcas of Catalonia. They have a number, their towns have none.
+    groups["parent_code"] = groups.country.where(~spain, "ES-CT")
+    own = comarcas()
+    own = own[own.year == own.year.max()].set_index("code")
+    groups.loc[spain, "litres"], groups.loc[spain, "year"] = groups.code[spain].map(own.litres), own.year.max()
+    if groups.litres[spain].isna().any():
+        raise SystemExit("a comarca has no number")
+    whole = average(pd.concat([c[c.country != "ES"], b]), ["country"])
     a = a.set_index("code", drop=False)
     print("the average of the parts against the one number per country:")
     print(pd.DataFrame({"parts": whole.litres.round(1), "official": a.litres.reindex(whole.index)}).T.to_string())

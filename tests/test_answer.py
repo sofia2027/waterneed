@@ -87,14 +87,14 @@ def test_a_whole_country_with_one_number():
     assert "The litres are the ones of England" in str(wn.need(country="UK"))
 
 
-def test_a_country_that_counts_in_two_ways():
+def test_a_country_with_numbers_for_its_regions():
     spain = wn.need(country="Spain")
     text = str(spain)
-    assert "homes only (the rest of Spain) and all tap water (Catalonia)" in text
-    assert "places" in text.splitlines()[1] and "the number of their region" in text
+    assert "homes only, of 2024 to 2025" in text and "For each place it's the number of its region." in text
+    assert "places" in text.splitlines()[1] and "don't count the same" not in text
     assert spain.high / spain.m3_per_day > 1.05
     barcelona = str(wn.need("Barcelona", country="Spain"))
-    assert "all tap water" in barcelona and "average of Spain" not in barcelona  # it counts homes only
+    assert "the average of Barcelonès, of 2025, homes only. Barcelona has no number of its own." in barcelona
 
 
 def test_towns_and_people_outside_of_towns():

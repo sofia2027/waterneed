@@ -236,11 +236,8 @@ def _wider(d: pd.DataFrame) -> str:
 
 
 def _kinds(d: pd.DataFrame) -> str:
-    """What the numbers count. If they don't count the same: which ones count what."""
-    where = d.country.map(places.the, na_action="ignore").where(d.litres_source != "ct_water", "Catalonia")
-    if "Catalonia" in set(where):
-        where = where.where(where != "Spain", "the rest of Spain")
-    names = {what: list(dict.fromkeys(where[d.counts == what])) for what in WORDS if (d.counts == what).any()}
+    """What the numbers count. If they don't count the same: which country counts what."""
+    names = {what: [places.the(c) for c in d.country[d.counts == what].unique()] for what in WORDS if (d.counts == what).any()}
     if len(names) == 1:
         return WORDS[next(iter(names))]
     return " and ".join(f"{WORDS[what]} ({', '.join(who[:4])}{' and others' if len(who) > 4 else ''})" for what, who in names.items())

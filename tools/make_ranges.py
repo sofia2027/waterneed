@@ -43,6 +43,8 @@ def age() -> pd.DataFrame:
         if name == "FR":  # services, not towns
             d = pd.concat([pd.read_csv(ROOT / f"build/years/FR{y}.csv") for y in (16, 19, 22, 24)])
             d["parent"] = 0
+        elif name == "CT":  # comarcas, not towns
+            d = pd.read_csv(ROOT / "build/years/CT.csv", dtype={"code": str}).assign(parent=0)
         else:
             d = pd.read_csv(ROOT / f"build/years/{name}.csv", dtype={"code": str})
             of = t[t.country == TOWNS[name]].set_index("code")
@@ -87,6 +89,8 @@ def area_and_map() -> tuple[pd.DataFrame, pd.DataFrame]:
             keep = shown >= counting.FEW
             on_map.append(pd.DataFrame({"country": name, "people": n[group].sum(1)[keep], "off": np.log(n[group].sum(1)[keep] / shown[keep])}))
         own = (q.step == "own").to_numpy()
+        if not own.any():  # Catalonia
+            continue
         n, water, points, parent = n[own], (q.people * q.litres).to_numpy()[own], points[own], q.parent.to_numpy()[own]
         _, region = np.unique(parent, return_inverse=True)
         region_n, region_water = np.bincount(region, n), np.bincount(region, water)
@@ -101,9 +105,9 @@ def area_and_map() -> tuple[pd.DataFrame, pd.DataFrame]:
         for many in (3, 10, 30, 100):
             group = near(points, rng.choice(len(n), min(400, len(n)), replace=False), min(many, len(n)))
             against(n[group].sum(1), water[group].sum(1), n.sum(), water.sum())
-    for country in ("ES", "SE", "CA", "MY"):
-        q = t[(t.country == country) & (t.level == places.REGION) & (t.litres > 0) & (t.people > 0)]
-        q = q[q.parent == places.pick(country=country)]
+    for country in ("ES", "SE", "CA", "MY", "CT"):
+        around = places.pick("Catalonia", "Spain") if country == "CT" else places.pick(country=country)
+        q = t[(t.parent == around) & (t.level == places.REGION) & (t.litres > 0) & (t.people > 0)]
         n, water = q.people.to_numpy(), (q.people * q.litres).to_numpy()
         area.append(pd.DataFrame({"country": country, "people": n, "off": np.log(water / n / ((water.sum() - water) / (n.sum() - n)))}))
     on_map = pd.concat(on_map, ignore_index=True)
@@ -191,6 +195,16 @@ def check_one(name: str) -> tuple:
     ranges._table = lambda: {k: (np.log(r.people.to_numpy()), r.low.to_numpy(), r.high.to_numpy(), r.power.iloc[0]) for k, r in table.groupby("reason")}
     g = gpd.read_parquet(ROOT / f"build/borders/{name}.parquet").drop_duplicates("code").set_index("code")
     q = t[(t.country == TOWNS[name]) & (t.level == places.TOWN) & (t.step == "own") & (t.people > 0) & t.code.isin(g.index)]
+    others = []
+    for reason in ("age", "map", "moved"):
+        d = samples[reason]
+        d = d[d.country == name]
+        d = d.sample(min(len(d), 1000), random_state=1)
+        wide = np.array([ranges.width(reason, p, y) for p, y in zip(d.people, d.years if "years" in d else np.ones(len(d)))]).reshape(-1, 2)
+        others.append((d.off.to_numpy() >= -wide[:, 0]) & (d.off.to_numpy() <= wide[:, 1]))
+    others = [np.mean(x) if len(x) else np.nan for x in others]
+    if q.empty:  # Catalonia has no numbers for single towns
+        return name, np.nan, np.nan, np.nan, *others
     middle = g.geometry.loc[q.code].centroid
     points, n, water, all_n = np.c_[middle.x, middle.y], q.people.to_numpy(), (q.people * q.litres).to_numpy(), q.people.sum()
     region, all_water = np.unique(q.parent, return_inverse=True)[1], water.sum()
@@ -211,14 +225,7 @@ def check_one(name: str) -> tuple:
         hidden = rng.random(20) < 0.5  # half of the towns have no number of their own
         guess = np.where(hidden, n[ids] * (all_water - water[ids[hidden]].sum()) / (all_n - n[ids[hidden]].sum()), water[ids])
         mixed.append(inside(water[ids].sum(), guess, ids, np.where(hidden, 1, 1000 + ids), ~hidden, np.where(hidden, all_n, n[ids])))
-    others = []
-    for reason in ("age", "map", "moved"):
-        d = samples[reason]
-        d = d[d.country == name]
-        d = d.sample(min(len(d), 1000), random_state=1)
-        wide = np.array([ranges.width(reason, p, y) for p, y in zip(d.people, d.years if "years" in d else np.ones(len(d)))]).reshape(-1, 2)
-        others.append((d.off.to_numpy() >= -wide[:, 0]) & (d.off.to_numpy() <= wide[:, 1]))
-    return name, *(np.mean(x) if len(x) else np.nan for x in (of_country, of_region, mixed, *others))
+    return name, np.mean(of_country), np.mean(of_region), np.mean(mixed), *others
 
 
 def check() -> None:

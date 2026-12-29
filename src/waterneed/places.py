@@ -200,7 +200,7 @@ def _unknown(name: str, country: str | None, region: str | None, loose: list[int
     elif country == "US":
         text += f" For {this} it knows counties and states, not cities."
     elif country == "ES":
-        text += f" For {this} it knows the towns of Catalonia, and the regions of the rest."
+        text += f" For {this} it knows the regions, and the towns of Catalonia."
     elif not (known.level == TOWN).any():
         text += f" For {this} it knows regions, not towns: {', '.join(known.name)}."
     return text + " For any other area, give a box=(west, south, east, north) or a shape."
