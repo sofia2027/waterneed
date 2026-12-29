@@ -42,6 +42,9 @@ FILES = {
     # Poland, Portugal: copies of the official border files, because the official servers often don't answer
     "pl_borders": "https://gis-support.pl/downloads/2026/gminy.zip",
     "pt_borders": "https://raw.githubusercontent.com/nmota/caop_GeoJSON/master/Portugal_Municipalities.geojson",
+    # Norway, Catalonia
+    "no_borders": "https://nedlasting.geonorge.no/geonorge/Basisdata/Kommuner/GeoJSON/Basisdata_0000_Norge_25833_Kommuner_GeoJSON.zip",
+    "ct_borders": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/ESP/ADM3/geoBoundaries-ESP-ADM3.geojson",
     # The world
     "world": "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip",
     "regions": "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip",

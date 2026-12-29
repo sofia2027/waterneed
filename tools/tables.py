@@ -57,8 +57,14 @@ def france() -> pd.DataFrame:
     litres = both.m3 * 1000 / both.served / 366
 
     old = pd.read_csv(inside("fr_people22", "donnees_communes.csv"), sep=";", dtype={"COM": str, "DEP": str})
+    # Paris, Marseille and Lyon stand there as districts, but their water is counted for the whole city.
+    for districts, code, city in ((r"751\d\d", "75056", "Paris"), (r"132\d\d", "13055", "Marseille"), (r"6938\d", "69123", "Lyon")):
+        part = old.COM.str.fullmatch(districts)
+        whole = old[part].iloc[:1].assign(COM=code, Commune=city, PMUN=old.PMUN[part].sum())
+        old = pd.concat([old[~part], whole], ignore_index=True)
     area = pd.read_csv(inside("fr_people22", "donnees_departements.csv"), sep=";", dtype=str).set_index("DEP")["Département"]
     new = pd.read_excel(sources.file("fr_people"), header=5, dtype={"CODGEO": str}).set_index("CODGEO")
+    new.loc["75056", ["PMUN2022", "PMUN2025"]] = new[new.index.str.startswith("751")][["PMUN2022", "PMUN2025"]].sum()
     t = pd.DataFrame({"code": old.COM, "name": old.Commune, "kind": "municipality", "parent": old.DEP})
     t["parent_name"] = t.parent.map(area)
     t["litres"], t["year"] = t.code.map(litres), 2024
@@ -72,7 +78,8 @@ def france() -> pd.DataFrame:
 
 
 def italy_people(name: str) -> pd.Series:
-    d = pd.read_csv(inside(name, r"\.csv"), sep=";", skiprows=1, dtype={"Codice comune": str})
+    # One town near Turin is really called "None", so words like this must not be read as "no value".
+    d = pd.read_csv(inside(name, r"\.csv"), sep=";", skiprows=1, dtype={"Codice comune": str}, keep_default_na=False)
     d = d[number(d["Età"]) == 999]  # the row with all ages
     return d.set_index("Codice comune")[["Comune", "Totale"]]
 
@@ -89,7 +96,7 @@ def italy() -> pd.DataFrame:
     def towns(name: str) -> gpd.GeoDataFrame:
         with zipfile.ZipFile(sources.file(name)) as pack:
             path = [n for n in pack.namelist() if re.search(r"/Com\d+_g[^/]*\.shp$", n)][0]
-        return gpd.read_file(f"/vsizip/{sources.file(name).as_posix()}/{path}")[["PRO_COM_T", "COD_PROV", "geometry"]]
+        return gpd.read_file(f"/vsizip/{sources.file(name).as_posix()}/{path}")[["PRO_COM_T", "COD_PROV", "COMUNE", "geometry"]]
 
     before, after = towns("it_borders"), towns("it_borders26")
     with zipfile.ZipFile(sources.file("it_borders")) as pack:
@@ -103,7 +110,8 @@ def italy() -> pd.DataFrame:
     merged = pair.duplicated("PRO_COM_T", keep=False)  # two towns of 2018 inside one town of 2026
     pair = pair[~merged & (pair.size26 / pair.size18 - 1).abs().lt(0.1)]
     t = pd.DataFrame({"code": before.PRO_COM_T.values, "kind": "municipality", "parent": before.COD_PROV.astype(int).astype(str).str.zfill(3).values})
-    t["name"] = t.code.map(old.Comune)
+    t["name"] = before.COMUNE.values
+    t["name"] = t.code.map(old.Comune).fillna(t.name)
     t["parent_name"] = t.parent.astype(int).map(province)
     t["litres"], t["year"] = t.code.map(water) * 1e6 / t.code.map(old.Totale) / 365, 2018
     newest = t.code.map(pair.PRO_COM_T).map(new.Totale)
