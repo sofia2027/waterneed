@@ -1,13 +1,14 @@
 import io
 from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
-from helpers import settle
+from helpers import settle, squares_of
 from shapely.geometry import box
 
 import waterneed as wn
-from waterneed import counting, places
+from waterneed import counting, places, projection, squares
 
 
 def row(name, country, **more):
@@ -135,6 +136,20 @@ def test_nobody_lives_at_sea(store):
     assert "Nobody lives" in str(need)
 
 
+def test_a_few_people_beyond_the_coast_are_not_a_place(store):
+    x, y = projection.to_map(np.array([176.8]), np.array([-18.0]))  # in the sea, where the coast line and the map don't agree
+    col, row = int((x[0] - projection.WEST) // 1000), int((projection.NORTH - y[0]) // 1000)
+    assert squares.window(col, row, 1, 1)[0, 0] == 0
+    store.put(2025, dict.fromkeys(squares_of(places.pick(country="Fiji")), 50.0) | {(col, row): 50.0})
+    text = str(wn.need(box=(176.5, -19.5, 179.9, -15.5)))
+    assert "for Fiji, so it gives no m³" in text and "places" not in text.splitlines()[1]
+
+
+def test_lists_of_countries(store):
+    store.put(2025, dict.fromkeys(squares_of(places.pick(country="Jamaica")), 9.0) | dict.fromkeys(squares_of(places.pick(country="Haiti")), 1.0))
+    assert "for Jamaica and Haiti, so it gives no m³" in str(wn.need(box=(-79, 17, -71, 21)))
+
+
 def test_a_part_of_a_town_is_less_sure(store):
     shape = settle(store, ("Zakopane", "Poland"))
     west, south, east, north = shape.bounds
@@ -142,7 +157,7 @@ def test_a_part_of_a_town_is_less_sure(store):
     whole = wn.need("Zakopane", country="Poland")
     assert 0 < part.people < whole.people
     assert part.high / part.m3_per_day > whole.high / whole.m3_per_day
-    assert "partly" in str(part)
+    assert "partly" in str(part) and "a part of the official count, by the population map" in str(part)
 
 
 def test_everything_can_be_checked_by_hand(tmp_path):

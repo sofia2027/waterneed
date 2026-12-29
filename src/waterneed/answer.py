@@ -105,13 +105,15 @@ class Need:
         d = self._rows
         with_count = d[d.counted]
         unit, count = _unit(d)
-        where = f", in {count:,} {unit}" if len(d) > 1 else ""
+        where = f", in {count:,} {unit}" if count > 1 else ""
         if with_count.empty:
             how = "from the population map"
         else:
             how = "the official count" if len(d) == 1 else "official counts"
             if (with_count.people_year != self.year).any():
                 how += f" of {_years(with_count.people_year)}, moved to {self.year} with the population map"
+            if len(d) == 1 and d.inside.iloc[0] < ranges.WHOLE:
+                how = f"a part of {how}" + ("" if "map" in how else ", by the population map")
             others = 1 - with_count.here.sum() / self.people
             if others >= 0.005:
                 how += f". Where there's no count, the map alone ({others:.0%} of the people)"
@@ -202,6 +204,10 @@ class Need:
         return out
 
 
+def _and(words: list[str]) -> str:
+    return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
+
+
 def _plain(number: float) -> str:
     return f"{number:,.1f}".removesuffix(".0")
 
@@ -222,7 +228,7 @@ def _unit(d: pd.DataFrame) -> tuple[str, int]:
     """The word for these places, and how many there are: towns, counties, districts, or just places."""
     town = d.level == places.TOWN
     if d.here[town].sum() < 0.98 * d.here.sum():
-        return "places", len(d)
+        return "places", int((d.id > 0).sum())
     kinds = set(d.kind[town])
     return "counties" if kinds == {"county"} else "districts" if "district" in kinds and kinds <= {"district", "city"} else "towns", int(town.sum())
 
@@ -240,13 +246,16 @@ def _kinds(d: pd.DataFrame) -> str:
     names = {what: [places.the(c) for c in d.country[d.counts == what].unique()] for what in WORDS if (d.counts == what).any()}
     if len(names) == 1:
         return WORDS[next(iter(names))]
-    return " and ".join(f"{WORDS[what]} ({', '.join(who[:4])}{' and others' if len(who) > 4 else ''})" for what, who in names.items())
+    return _and([f"{WORDS[what]} ({', '.join(who[:4])}{' and others' if len(who) > 4 else ''})" for what, who in names.items()])
 
 
 def _names(d: pd.DataFrame) -> str:
     """The countries in which these places are, the ones with the most people first."""
-    names = [places.the(c) if isinstance(c, str) else "places outside every country" for c in d.groupby(d.country.fillna("?")).here.sum().sort_values(ascending=False).index.map(lambda c: None if c == "?" else c)]
-    return ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
+    people = d.groupby(d.country.fillna("")).here.sum().sort_values(ascending=False)
+    if len(people) > 1 and people.get("", 0) < 0.01 * people.sum():
+        people = people.drop("", errors="ignore")  # a few squares beyond the coast line
+    names = [places.the(c) if c else "places outside every country" for c in people.index]
+    return _and(names if len(names) < 5 else [*names[:3], f"{len(names) - 3} more"])
 
 
 def _rounded(low: float, high: float) -> tuple[str, str]:
