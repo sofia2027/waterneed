@@ -113,7 +113,7 @@ the flow of the river.
 | to know what to cite | `wn.citation(need)` |
 
 You can ask for single towns in Brazil, France, Italy, Norway, Poland, Portugal and Catalonia. In the United States
-it's counties, in Germany districts and large cities, and in some countries regions: [this table](#countries) tells. All
+it's counties, in Germany districts and large cities, and in some countries regions: [this table](https://github.com/sofia2027/waterneed#countries) tells. All
 others have one number for the whole country. There, and anywhere else, a box or a shape gives you the people of any place.
 
 `wn.need("Zakopane, Poland")` in one piece works too, and many names also work in English, such as Munich or Milan. If two
