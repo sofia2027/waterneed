@@ -80,7 +80,7 @@ def test_across_180_degrees():
 
 def test_all_the_way_round():
     assert km2(box(-180, 48, 180, 50)) == pytest.approx(true_km2(-180, 48, 180, 50), rel=0.001)
-    assert km2(box(-180, 88, 180, 90)) == pytest.approx(true_km2(-180, 88, 180, 90), rel=0.15)  # the map stops a little before the pole
+    assert km2(box(-180, 88, 180, 90)) == pytest.approx(true_km2(-180, 88, 180, 89.1), rel=0.01)  # the map ends at 89.1 degrees
 
 
 @pytest.mark.parametrize("shape, words", [
