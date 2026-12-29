@@ -15,10 +15,10 @@
 
 ![Three maps of the towns around Lake Garda in Italy. The first shows where the people live: most of them south of the lake. The second shows the litres per person per day of each town, from about 130 to more than 600. The third shows the result, the water that each town uses per day, as circles.](https://raw.githubusercontent.com/sofia2027/waterneed/main/docs/media/example.png)
 
-The sum is simple: people × litres per person per day. But the litres differ from town to town. In
-Italy, the beach town of Jesolo uses 577 litres a day per resident, with the water of its summer
-guests in it. Canicattì in Sicily uses 52. The average of the country is 217. With that one number,
-Canicattì comes out four times too high, and Jesolo at little more than a third of its real use.
+The sum is simple: people × litres per person per day. But the litres differ from town to town. Assisi
+and Jesolo in Italy each have about 27,000 people. Assisi uses 168 litres a day per resident. Jesolo, a
+beach town, uses 577, with the water of its summer guests in it. The average of the country is 217. With
+that one number, Assisi comes out about 30% too high, and Jesolo at little more than a third of its real use.
 
 waterneed brings the two together:
 
@@ -37,7 +37,9 @@ It is made for
 - **researchers** who need the official numbers of many towns in one table
 
 **Use isn't always need.** The litres say what people use today. Where water is short or too
-expensive, they use less than they need. So a low number can be a warning, and not a success.
+expensive, they use less than they need. Canicattì in Sicily has only 52 litres per person per day, and the taps
+there [often stay dry](https://www.lindipendente.online/2026/07/09/lagrigentino-nella-morsa-della-crisi-idrica-monta-la-protesta-dei-cittadini/).
+So a low number can be a warning, and not a success.
 
 **Never used Python? [Open the notebook in Google Colab](https://colab.research.google.com/github/sofia2027/waterneed/blob/main/notebooks/waterneed.ipynb)** and click ▶ on
 each box, from top to bottom. It shows a town, a lake and a river basin, and then does the same for a
