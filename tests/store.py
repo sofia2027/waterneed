@@ -15,12 +15,13 @@ def tiff(cells: dict, size: int) -> bytes:
     """The file of one map. ``cells`` is {(column, row): people}; all other squares are sea or have no tile."""
     width, height = SIZES[size]
     across, down = -(-width // TILE), -(-height // TILE)
-    tiles = {}
-    for (col, row), people in cells.items():
-        key = (row // TILE) * across + col // TILE
-        if key not in tiles:
-            tiles[key] = np.full((TILE, TILE), -200.0)
-        tiles[key][row % TILE, col % TILE] = people
+    where, people = np.array(list(cells), "int64").reshape(-1, 2), np.array(list(cells.values()), float)
+    tiles, keys = {}, where[:, 1] // TILE * across + where[:, 0] // TILE
+    order = np.argsort(keys, kind="stable")
+    for rows in np.split(order, np.flatnonzero(np.diff(keys[order])) + 1):
+        if len(rows):
+            tile = tiles[int(keys[rows[0]])] = np.full((TILE, TILE), -200.0)
+            tile[where[rows, 1] % TILE, where[rows, 0] % TILE] = people[rows]
     big = size == 100  # the real 100 m files are BigTIFF, the others aren't
     count, offset = ("<Q", "<Q") if big else ("<H", "<I")
     codes = {2: "s", 3: "H", 4: "I", 12: "d", 16: "Q"}
@@ -52,6 +53,11 @@ def tiff(cells: dict, size: int) -> bytes:
         out += struct.pack(offset, lists[tag]) if tag in lists else data.ljust(room, b"\0")
         tail += data if tag in lists else b""
     return bytes(out + struct.pack(offset, 0) + tail + body)
+
+
+def finer(cells: dict) -> dict:
+    """The squares of 100 m in these squares of 1 km, with the same people."""
+    return {(c * 10 + i, r * 10 + j): people / 100 for (c, r), people in cells.items() for i in range(10) for j in range(10)}
 
 
 class Store:

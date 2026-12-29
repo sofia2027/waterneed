@@ -25,7 +25,7 @@ from . import places, population, shapes, squares
 FILE = Path(__file__).parent / "data" / "on_map.npz"
 OWN = 1 / 3  # the part of a town's own difference from its region that counts
 FEW = 20     # people; with fewer on the map, a town can't be matched
-SMALL = 500  # km²; for smaller areas the map with squares of 100 m is used
+SMALL = 50_000  # km²; for smaller areas the map with squares of 100 m is used
 TILE = squares.TILE
 
 
@@ -105,7 +105,11 @@ def whole(place: int, year: int) -> pd.Series:
 
 
 def best_size(shape: shapes.Polygons) -> int:
-    """The size of the squares for an area: 100 m if it's small, else 1 km."""
+    """The size of the squares for an area: 100 m, or 1 km if it's very large.
+
+    At the coast a square of 1 km is partly water, and all its people live on the rest. An area that ends at
+    the shoreline would lose some of them: 4% in Calabria. With squares of 100 m it is 0.4%.
+    """
     km2 = 0.0
     for _, share in shapes.cover(shape, 1000):
         km2 += share.sum()

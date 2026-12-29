@@ -1,8 +1,9 @@
 import numpy as np
 import pandas as pd
 import pytest
-from helpers import box_around, squares_of
-from shapely.geometry import box
+from helpers import box_around, edges, squares_of
+from shapely.geometry import Polygon, box
+from store import finer
 
 from waterneed import counting, places, projection, shapes
 
@@ -85,16 +86,35 @@ def test_a_part_of_a_town_has_a_part_of_its_people(store, zakopane):
 
 def test_the_finer_map_gives_the_same_town(store, zakopane):
     cells = squares_of(zakopane)
-    each = counting.on_map(2025)[zakopane] / len(cells) / 100
-    store.put(2025, {(c * 10 + i, r * 10 + j): each for c, r in cells for i in range(10) for j in range(10)}, size=100)
+    store.put(2025, finer(dict.fromkeys(cells, counting.on_map(2025)[zakopane] / len(cells))), size=100)
     people = counting.area(box_around(cells), 2025, size=100)
     assert people[zakopane] == pytest.approx(counting.whole(zakopane, 2025)[zakopane], rel=1e-6)
     assert people.sum() == pytest.approx(people[zakopane], rel=1e-6)
 
 
-def test_small_areas_use_the_finer_map():
+def test_only_very_large_areas_use_the_coarse_map():
     assert counting.best_size(shapes.polygons(box(19.9, 49.25, 20.1, 49.35))) == 100
-    assert counting.best_size(shapes.polygons(box(19, 49, 21, 50))) == 1000
+    assert counting.best_size(shapes.polygons(box(19, 49, 21, 50))) == 100  # 16,000 km²
+    assert counting.best_size(shapes.polygons(box(14, 49, 24, 55))) == 1000  # all of Poland
+
+
+def test_an_area_that_ends_at_the_sea_keeps_its_people(store):
+    """At the coast a square of 1 km is half water, but everybody in it lives on the land."""
+    town = places.pick("Cirò Marina", "Italy")
+    cells = squares_of(town)
+    coast = max(c for c, _ in cells)  # the squares in this column are land in the west and sea in the east
+    each = counting.on_map(2025)[town] / len(cells)
+    store.put(2025, dict.fromkeys(cells, each))
+    fine = {cell: people for cell, people in finer(dict.fromkeys(cells, each)).items() if cell[0] < coast * 10 + 5}
+    for c, r in cells:
+        if c == coast:  # the people of the water half live on the land half
+            fine.update({(c * 10 + i, r * 10 + j): each / 50 for i in range(5) for j in range(10)})
+    store.put(2025, fine, size=100)
+    west, south, east, north = edges(cells)
+    shore = projection.to_lonlat(np.full(2, projection.WEST + coast * 1000 + 500.0), projection.NORTH - np.array([min(r for _, r in cells), max(r for _, r in cells) + 1]) * 1000.0)
+    area = Polygon([(west - 0.6, south), (shore[0][1], shore[1][1]), (shore[0][0], shore[1][0]), (west - 0.6, north)])
+    people = counting.area(shapes.polygons(area), 2025)
+    assert people[town] == pytest.approx(counting.whole(town, 2025)[town], rel=0.005)
 
 
 def test_nobody_at_sea(store):

@@ -49,6 +49,14 @@ def test_nothing_is_loaded_twice(store):
     assert store.asked == before
 
 
+def test_the_lists_of_many_rows_are_one_question(store):
+    cells = {(x * 512, y * 512): 1.0 for x in range(300, 303) for y in range(100, 105)}
+    store.put(2025, cells, size=100)
+    found = dict(population.tiles([(x // 512, y // 512) for x, y in cells], year=2025, size=100))
+    assert len(found) == 15 and sum(people.sum() for people in found.values()) == 15
+    assert store.asked == 1 + 2 + 15  # the beginning of the file, where the tiles are and how long they are, the tiles
+
+
 @pytest.mark.parametrize("year", [1974, 2031, "2025", None, 2020.5, True])
 def test_years_without_a_map(store, year):
     with pytest.raises(ValueError, match="1975 to 2030"):

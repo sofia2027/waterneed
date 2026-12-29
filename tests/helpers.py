@@ -2,6 +2,7 @@
 
 import numpy as np
 from shapely.geometry import box
+from store import finer
 
 from waterneed import counting, places, projection, shapes, squares
 
@@ -36,7 +37,6 @@ def settle(store, *names, year=2025):
         cells.update(dict.fromkeys(here, counting.on_map(year)[place] / len(here)))
         around = box(*edges(here))
         shape = around if shape is None else shape.union(around)
-    store.put(year, cells)
-    if len(cells) < 500:  # for a small area the finer map is read
-        store.put(year, {(c * 10 + i, r * 10 + j): people / 100 for (c, r), people in cells.items() for i in range(10) for j in range(10)}, size=100)
+    size = counting.best_size(shapes.polygons(shape))
+    store.put(year, finer(cells) if size == 100 else cells, size)
     return shape

@@ -12,7 +12,6 @@ import numbers
 import re
 import ssl
 import struct
-import threading
 import time
 import zlib
 from collections.abc import Iterable, Iterator
@@ -28,6 +27,7 @@ STORE = "https://jrc-ghsl.s3.amazonaws.com/ghs-pop/r2023a/54009"
 FIRST, LAST, STEP = 1975, 2030, 5
 TILE = 512  # squares along each side of a tile
 TRIES, WAIT = 3, 1.5  # seconds, longer after each try
+HELPERS = 8  # this many parts are loaded at the same time; more made no difference in tests
 _KINDS = {1: "B", 2: "s", 3: "H", 4: "I", 12: "d", 16: "Q"}
 _WIDTH, _HEIGHT, _BITS, _PACKED, _CHANGE, _OFFSETS, _SIZES, _FORMAT, _NODATA = 256, 257, 258, 259, 317, 324, 325, 339, 42113
 
@@ -55,7 +55,7 @@ class _SystemTrustAdapter(HTTPAdapter):
 @lru_cache(maxsize=1)
 def _web() -> requests.Session:
     session = requests.Session()
-    session.mount("https://", _SystemTrustAdapter(pool_maxsize=16))
+    session.mount("https://", _SystemTrustAdapter(pool_maxsize=HELPERS))
     return session
 
 
@@ -95,7 +95,6 @@ class _File:
 
     def __init__(self, size: int, year: int):
         self.url = f"{STORE}/{size}m/{year}/GHS_POP_E{year}_GLOBE_R2023A_54009_{size}_V1_0.tif"
-        self.lock = threading.Lock()
         self.lists = {}
         _patiently(self._open)
 
@@ -129,25 +128,27 @@ class _File:
             return None
         return struct.unpack_from(f"<{length}s" if kind == "s" else "<" + kind, self.head, place)[0]
 
-    def _list(self, tag: int, row: int) -> tuple:
-        """The numbers of one row of tiles in one of the two lists that say where the tiles are."""
+    def look_up(self, rows: Iterable[int]) -> None:
+        """Loads the lists that say where the tiles of these rows are and how long they are, for all rows at once."""
+        new = [row for row in rows if 0 <= row < self.down and row not in self.lists]
+        if new:
+            first, many = min(new), max(new) - min(new) + 1
+            offsets, sizes = _patiently(lambda: [self._list(tag, first, many) for tag in (_OFFSETS, _SIZES)])
+            for i in range(many):
+                here = slice(i * self.across, (i + 1) * self.across)
+                self.lists[first + i] = offsets[here], sizes[here]
+
+    def _list(self, tag: int, row: int, many: int) -> tuple:
         kind, place, _ = self.tags[tag]
         width = struct.calcsize("<" + kind)
-        first, count = place + row * self.across * width, self.across * width
+        first, count = place + row * self.across * width, many * self.across * width
         part = self.head[first:first + count] if first + count <= len(self.head) else _ask(self.url, first, count)
-        return struct.unpack(f"<{self.across}{kind}", part)
-
-    def _where(self, column: int, row: int) -> tuple[int, int]:
-        with self.lock:
-            if row not in self.lists:
-                self.lists[row] = _patiently(lambda: (self._list(_OFFSETS, row), self._list(_SIZES, row)))
-        offsets, sizes = self.lists[row]
-        return offsets[column], sizes[column]
+        return struct.unpack(f"<{many * self.across}{kind}", part)
 
     @lru_cache(maxsize=300)
     def packed(self, column: int, row: int) -> bytes:
         """A tile as it lies in the store, checked. Empty when it has only sea."""
-        place, length = self._where(column, row)
+        place, length = (list_[column] for list_ in self.lists[row])
         if length == 0:
             return b""
 
@@ -203,11 +204,11 @@ def tiles(keys: Iterable[tuple[int, int]], year: int = 2025, size: int = 1000) -
         return people
 
     keys = list(keys)
-    for step, _ in maps:
-        _file(size, step)  # opened here, once, and not by eight helpers at the same time
-    with ThreadPoolExecutor(8) as helpers:
+    with ThreadPoolExecutor(HELPERS) as helpers:
         for start in range(0, len(keys), 64):  # in parts, so that a large country doesn't fill the memory
             part = keys[start:start + 64]
+            for step, _ in maps:
+                _file(size, step).look_up({row for _, row in part})  # once, before the helpers start
             yield from zip(part, helpers.map(one, part))
 
 
