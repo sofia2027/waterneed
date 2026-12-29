@@ -154,7 +154,7 @@ def places() -> pd.DataFrame:
     unused = [k for k in ALSO if len(k) > 2 and k not in set(keys)]
     if unused:
         raise SystemExit(f"these places aren't in the list: {unused}")
-    t["litres"] = t.litres.round(1)
+    t["litres"] = t.litres.round(1).where(lambda x: x > 0)
     for column in ("year", "people", "people_year"):
         t[column] = t[column].round().astype("Int64")
     return t[["id", "parent", "level", "country", "code", "name", "also", "kind", "litres", "year", "what", "source", "people", "people_year"]]
