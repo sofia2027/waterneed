@@ -139,7 +139,9 @@ class Need:
         if own.all():
             who = f"All {count:,} {unit} have their own number."
         elif own.any():
-            who = f"{own.sum():,} of {count:,} {unit} have their own number ({_share(d.here[own].sum() / d.here.sum())} of the people). For the others it's the number of their {wider}."
+            has = "has its" if own.sum() == 1 else "have their"
+            rest = "other one it's the number of its" if (~own).sum() == 1 else "others it's the number of their"
+            who = f"{own.sum():,} of {count:,} {unit} {has} own number ({_share(d.here[own].sum() / d.here.sum())} of the people). For the {rest} {wider}."
         else:
             who = f"For each place it's the number of its {wider}."
         return [f"{start} on average, {_kinds(d)}, {of}", who]

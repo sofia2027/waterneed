@@ -110,6 +110,16 @@ def test_the_region_is_called_by_its_kind():
     assert "the number of their state" in str(wn.need(country="USA"))
 
 
+def test_one_town_without_a_number(store):
+    text = str(wn.need(settle(store, ("Zakopane", "Poland"), ("Tokarnia", "Poland"))))
+    assert "1 of 2 towns has its own number (" in text and "For the other one it's the number of its county." in text
+
+
+def test_several_towns_without_a_number(store):
+    text = str(wn.need(settle(store, ("Zakopane", "Poland"), ("Rabka-Zdrój", "Poland"), ("Tokarnia", "Poland"), ("Szczawa", "Poland"))))
+    assert "2 of 4 towns have their own number (" in text and "For the others it's the number of their county." in text
+
+
 def test_an_area_with_two_ways_of_counting(store):
     shape = settle(store, ("Zakopane", "Poland"), ("Albufeira", "Portugal"))
     need = wn.need(shape)

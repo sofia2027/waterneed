@@ -72,7 +72,14 @@ print(need)
 ```
 
 ```
-GARDA
+Your box (10.5, 45.42, 10.9, 45.92)
+302,104 people in 2025, in 65 towns: official counts of 2026, moved to 2025 with the population map
+353.3 litres per person per day on average, all tap water, of 2018
+64 of 65 towns have their own number (99% of the people). For the other one it's the number of its province.
+106,728 m³ a day = 1.24 m³/s, likely between 93,000 and 122,000
+With the average of Italy, 216.9 litres, it would be 65,526 m³.
+Note: 1 official number is doubtful (below 20 or above 1,000 litres). The number of the province is used instead.
+Note: 29 of the towns lie only partly in the area. Only the people inside are counted.
 ```
 
 And so does a river basin. This is the Arno, loaded with
@@ -85,7 +92,8 @@ basin = hs.basins("europe", level=6, bbox=(11.24, 43.76, 11.27, 43.78))   # the 
 print(wn.need(basin))
 ```
 
-ARNO
+In this basin, 2.4 million people in 156 towns use 387,161 m³ a day. That is 4.48 m³/s, so you can lay it next to
+the flow of the river.
 
 ## What you can ask
 
@@ -142,7 +150,12 @@ need.towns[["name", "people", "litres", "litres_from", "litres_year", "m3_per_da
 ```
 
 ```
-TOWNS
+                  name  people  litres litres_from  litres_year  m3_per_day
+0  Desenzano del Garda   28862   330.7         own         2018   9544.6634
+1           Bussolengo   20924   251.3         own         2018   5258.2012
+2       Riva del Garda   17788   345.0         own         2018   6136.8600
+3                 Sona   17061   227.0         own         2018   3872.8470
+4           Pescantina   15536   247.7         own         2018   3848.2672
 ```
 
 ## When there is no number
@@ -157,7 +170,13 @@ print(wn.need(country="Nigeria"))
 ```
 
 ```
-NIGERIA
+Nigeria
+234,273,547 people in 2025: from the population map
+waterneed has no official number of litres for Nigeria, so it gives no m³.
+The World Health Organization names two levels:
+  about 50 litres with one tap at home: 11,713,677 m³ a day
+  100 litres or more with several taps: from 23,427,355 m³ a day
+With a number of your own: need(country="Nigeria", litres=80)
 ```
 
 ## How good is it?
@@ -179,7 +198,9 @@ NIGERIA
 The largest difference was 1.9 litres, and it comes from rounding. For ten countries I also found an official
 average. The one of waterneed is within 2% of it, each time.
 
-AREAS
+**The people in an area are close to the official count.** I drew 194 areas in the same eight countries, each made of 3 to 50
+neighbouring towns. Half of the answers were off by 0.2% or less, and nine in ten by 1.1% or less. With the population
+map alone, it would have been 4.7% and 14.4%. The largest errors are in small areas right beside a larger town.
 
 **The range holds.** It was learned from real towns: how far a number of the region is from the one of the town,
 how much the litres change over the years, how far the map is from the counts. Then each country was tested with a
@@ -252,8 +273,8 @@ Does your office publish litres for each town, under open terms? Please
 ## What it loads
 
 The tables come with the library, 3.6 MB in all, so towns, regions and countries work without internet. A box or a
-shape loads its pieces of the population map from the public store of the European Commission. That is LOADS
-and takes a few seconds. The pieces stay in memory until you close Python, and nothing is written to your disk. You need no
+shape loads its pieces of the population map from the public store of the European Commission. That is one to a
+few MB, and takes a few seconds. The pieces stay in memory until you close Python, and nothing is written to your disk. You need no
 account and no key.
 
 ## Credits
