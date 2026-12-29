@@ -15,6 +15,8 @@ def citation(need: Need | None = None) -> None:
 
     With an answer of ``need``, the offices behind its numbers are named as well.
     """
+    if need is not None and not isinstance(need, Need):
+        raise TypeError(f"citation takes an answer of need, not {need!r}.")
     print(f"Cite the population map as:\n{_origins.MAP}\n\n"
           f"Cite waterneed as:\nLazar, S. (2026). waterneed {__version__}. https://github.com/sofia2027/waterneed")
     if need is not None:

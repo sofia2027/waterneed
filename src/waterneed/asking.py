@@ -40,7 +40,7 @@ def per_person(country: str | None = None, region: str | None = None) -> pd.Data
     region if there is none or if it is doubtful (below 20 or above 1,000).
     """
     t = places.table()
-    top = places.pick(region, country) if region is not None else places.pick(country=country) if country is not None else None
+    top = places.pick(region, country, first=places.REGION) if region is not None else places.pick(country=country) if country is not None else None
     d = t if top is None else t.loc[places.family(top)]
     d = d[~d.index.isin(t.parent)]  # a region with towns is only their average
     of = t.reindex(d.basis)
@@ -55,7 +55,7 @@ def per_person(country: str | None = None, region: str | None = None) -> pd.Data
 
 
 def find(name: str, country: str | None = None, region: str | None = None) -> pd.DataFrame:
-    """All places with this name, or with a similar one, and the code of each."""
+    """All places with this name, with a longer one or with a similar one, and the code of each."""
     return places.find(name, country, region)
 
 

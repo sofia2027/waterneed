@@ -63,7 +63,8 @@ def test_all_common_kinds_of_shapes():
     feature = {"type": "Feature", "properties": {}, "geometry": parts.__geo_interface__}
     frame = gpd.GeoDataFrame({"name": ["a", "b"]}, geometry=list(parts.geoms), crs=4326)
     height = {"type": "MultiPolygon", "coordinates": [[[(x, y, 12.5) for x, y in p.exterior.coords]] for p in parts.geoms]}
-    for shape in (feature, {"type": "FeatureCollection", "features": [feature]}, frame, frame.geometry, height):
+    row = gpd.GeoDataFrame({"name": ["both"]}, geometry=[parts], crs=4326).iloc[0]
+    for shape in (feature, {"type": "FeatureCollection", "features": [feature]}, frame, frame.geometry, height, row):
         assert grid(shape) == expected
 
 
@@ -121,3 +122,8 @@ def test_a_latitude_beyond_the_pole_is_not_called_metres():
     with pytest.raises(ValueError, match="latitudes from -90 to 90") as problem:
         shapes.from_box((5, 80, 6, 91))
     assert "(6, 91)" in str(problem.value) and "metres" not in str(problem.value)
+
+
+def test_four_numbers_are_a_box():
+    with pytest.raises(TypeError, match=r"box=\(west, south, east, north\)"):
+        shapes.polygons((5, 51, 6, 52))

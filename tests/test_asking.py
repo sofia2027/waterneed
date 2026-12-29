@@ -112,3 +112,15 @@ def test_a_box_over_a_country_without_towns(store):
     need = wn.need(box=(3, 5, 9, 9))
     assert need.people > 0 and need.m3_per_day is None or need.litres is not None
     assert wn.need(box(3, 5, 9, 9)).people == need.people
+
+
+def test_litres_of_a_region_with_the_name_of_its_town():
+    t = wn.per_person("Italy", "Venezia")
+    assert len(t) > 40 and {"Venezia", "Jesolo"} <= set(t.name) and set(t.region) == {"Venezia"}
+    assert len(wn.per_person("Brazil", region="São Paulo")) > 500
+    assert wn.per_person("Italy", "Jesolo").name.tolist() == ["Jesolo"]
+
+
+def test_citation_wants_an_answer():
+    with pytest.raises(TypeError, match="answer of need"):
+        wn.citation("Zakopane")

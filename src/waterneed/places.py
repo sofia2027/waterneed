@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable
 from difflib import get_close_matches
 from functools import cache, lru_cache
@@ -19,6 +20,7 @@ _LETTERS = str.maketrans({"ł": "l", "ø": "o", "đ": "d", "ð": "d", "þ": "th"
 _KIND = re.compile(r"^(city borough of|powiat m st|powiat m|powiat|landkreis|region|stadteregion|regionalverband|municipality of) "
                    r"| (county|parish|municipio|borough|census area|city and borough|municipality|city)$")
 _ARTICLE = re.compile(r"^(la|le|les|l|el|els|es|sa|s|las|los) ")
+_FILE = re.compile(r"\.(geojson|json|shp|gpkg|kml|gml|zip)\s*$", re.IGNORECASE)
 _PART_OF = {"england": "United Kingdom", "scotland": "United Kingdom", "wales": "United Kingdom", "northern ireland": "United Kingdom",
             "puerto rico": "United States", "us virgin islands": "United States", "virgin islands": "United States",
             "united states virgin islands": "United States"}
@@ -32,6 +34,10 @@ def _key(text: str) -> str:
     """A name in the form in which names are compared: without capitals, accents and signs."""
     text = unicodedata.normalize("NFKD", text.casefold().translate(_LETTERS))
     return " ".join(re.sub(r"[^\w]+", " ", "".join(c for c in text if not unicodedata.combining(c))).split())
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= 60 else text[:59] + "…"
 
 
 @lru_cache(maxsize=1)
@@ -82,7 +88,7 @@ def which_country(text: str) -> str:
         raise PlaceError(f'waterneed has "{text}" as a part of a country. Please use country="{whole}". {more}')
     near = [names[k] for k in get_close_matches(key, names, 3, 0.75)]
     hint = f" Did you mean {_or(list(dict.fromkeys(country_name(c) for c in near)))}?" if near else ""
-    raise PlaceError(f'"{text}" isn\'t a country that waterneed knows.{hint}')
+    raise PlaceError(f'"{_short(text)}" isn\'t a country that waterneed knows.{hint}')
 
 
 @cache
@@ -138,8 +144,21 @@ def _inside(place: int, region: str) -> bool:
     return False
 
 
-def pick(name: str | None = None, country: str | None = None, *, region: str | None = None, code: str | None = None) -> int:
-    """The id of one place. A name that several places have is never guessed: the error lists them."""
+def _similar(name: str, country: str | None) -> list[int]:
+    """The places with all words of this name in their own, large ones first, or else those with nearly the same name."""
+    lists, words = _names(country), set(_key(name).split())
+    found = {i for names in lists for key, ids in names.items() if words <= set(key.split()) for i in ids}
+    if found:
+        return table().people[list(found)].sort_values(ascending=False).index.tolist()
+    keys = get_close_matches(_key(name), [*lists[0], *lists[1]], 5, 0.8)
+    return list(dict.fromkeys(i for key in keys for names in lists for i in names.get(key, [])))
+
+
+def pick(name: str | None = None, country: str | None = None, *, region: str | None = None, code: str | None = None, first: int = TOWN) -> int:
+    """The id of one place. A name that several places have is never guessed: the error lists them.
+
+    If a town and a region have the same name, ``first`` says which of the two is meant.
+    """
     t = table()
     where = which_country(country) if country is not None else None
     if code is not None:
@@ -155,13 +174,24 @@ def pick(name: str | None = None, country: str | None = None, *, region: str | N
         return int(t.index[(t.level == COUNTRY) & (t.country == where)][0])
     if not isinstance(name, str) or not _key(name):
         raise PlaceError(f"The name of a place has to be a text, not {name!r}.")
+    if _FILE.search(name):
+        raise PlaceError(f'waterneed opens no files. Read yours with geopandas first: need(geopandas.read_file("{name}"))')
+    if name.lstrip().startswith("{"):
+        raise PlaceError("This is a text with GeoJSON. Read it first: need(json.loads(text))")
     if where is None and region is None and (_key(name) in _countries() or _PART_OF.get(_key(name)) == "United Kingdom"):
         return pick(country=name)
     exact, loose = _match(name, where, region)
+    if not exact and not loose and "," in name:  # "Zakopane, Poland" or "Los Angeles, California"
+        rest, last = (part.strip() for part in name.rsplit(",", 1))
+        of = _countries().get(_key(last), last if _key(last) in _PART_OF else None)
+        if of and where in (None, of):
+            return pick(rest, of, region=region, first=first)
+        if region is None:
+            return pick(rest, country, region=last, first=first)
     if where is None and not exact and len(loose) == 1:
         exact = loose
     for found in (exact, loose if where else []):
-        for level in (TOWN, REGION):  # a town comes before a region with the same name
+        for level in (first, REGION if first == TOWN else TOWN):
             here = [i for i in found if t.level[i] == level]
             if len(here) == 1:
                 return here[0]
@@ -182,18 +212,34 @@ def _several(name: str, country: str | None, found: list[int]) -> str:
                       f'Please say which one, for example: need(code="{first.code}", country="{country_name(first.country)}")'])
 
 
+def _elsewhere(name: str, country: str | None, region: str) -> str:
+    """Where this name exists, if not in the region that was asked for."""
+    t = table()
+    exact, loose = _match(name, country, None)
+    found = [i for i in exact or loose if t.level[i] == TOWN]
+    around = list(dict.fromkeys(f"the {t.kind[up]} of {t.name[up]}" for up in t.parent[found]))
+    if not found and (exact or loose):  # only a region has this name
+        around = [the(t.country[(exact or loose)[0]])]
+    elif len(around) == 1 and country is None:
+        around[0] += f", {the(t.country[found[0]])}"
+    if len(around) == 1:
+        return f' It has one in {around[0]}. Please leave out "{_short(region)}".'
+    return f' It has some in {_or(around[:6])}. Please use one of these instead of "{_short(region)}".' if around else ""
+
+
 def _unknown(name: str, country: str | None, region: str | None, loose: list[int]) -> str:
     t = table()
     where = ", ".join(x for x in (region, country and the(country)) if x)
-    text = f'waterneed has no place with the name "{name}"' + (f" in {where}." if where else ".")
+    text = f'waterneed has no place with the name "{_short(name)}"' + (f" in {where}." if where else ".")
+    if region is not None and (elsewhere := _elsewhere(name, country, region)):
+        return text + elsewhere
     if country is None:
         here = [the(c) for c in dict.fromkeys(t.country[loose])]
         return text + (f" There are places with a similar name in {_or(here[:6])}." if here else "") + ' Please add the country, such as country="Poland".'
     known = t[(t.country == country) & (t.level > COUNTRY)]
-    exact, short = _names(country)
-    near = {i for key in get_close_matches(_key(name), [*exact, *short], 4, 0.8) for i in (*exact.get(key, []), *short.get(key, []))}
+    near = _similar(name, country)
     if near:
-        text += f" Did you mean {_or(list(dict.fromkeys(t.name[list(near)]))[:4])}?"
+        text += f" Did you mean {_or(list(dict.fromkeys(t.name[near]))[:4])}?"
     this = the(country)
     if known.empty:
         has = t.used[pick(country=country)] > 0
@@ -208,17 +254,13 @@ def _unknown(name: str, country: str | None, region: str | None, loose: list[int
 
 
 def find(name: str, country: str | None = None, region: str | None = None) -> pd.DataFrame:
-    """All places with this name, or with a similar one if there is none."""
+    """All places with this name or with a longer one, such as "Riva del Garda" for "Garda", and similar names if there are none."""
     if not isinstance(name, str) or not _key(name):
         raise PlaceError(f"The name of a place has to be a text, not {name!r}.")
     where = which_country(country) if country is not None else None
     exact, loose = _match(name, where, region)
-    found = [*exact, *(i for i in loose if i not in exact)]
-    if not found:
-        lists = _names(where)
-        keys = get_close_matches(_key(name), [*lists[0], *lists[1]], 5, 0.8)
-        found = list(dict.fromkeys(i for key in keys for names in lists for i in names.get(key, []) if region is None or _inside(i, region)))
-    return show(found)
+    more = [i for i in _similar(name, where) if region is None or _inside(i, region)]
+    return show(dict.fromkeys([*exact, *loose, *more]))
 
 
 def show(ids: Iterable[int]) -> pd.DataFrame:
@@ -247,11 +289,11 @@ def family(place: int) -> np.ndarray:
 
 
 @lru_cache(maxsize=1)
-def _twice() -> set[tuple[str, str]]:
+def _towns() -> Counter:
+    """How many towns in a country have the same name."""
     t = table()
     t = t[t.level == TOWN]
-    t = t[t.duplicated(["country", "name"])]
-    return set(zip(t.country, t.name))
+    return Counter(zip(t.country, t.name))
 
 
 def label(place: int) -> str:
@@ -259,7 +301,9 @@ def label(place: int) -> str:
     row = table().loc[place]
     if row.level == COUNTRY:
         return row["name"]
-    middle = ""
-    if row.level == TOWN and (row.country == "US" or (row.country, row["name"]) in _twice()):
-        middle = f"{table().name[row.parent]}, "
-    return f"{row['name']}, {middle}{country_name(row.country)}"
+    text, same = row["name"], _towns()[row.country, row["name"]]
+    if row.level == REGION and same:
+        text += f" ({row.kind})"
+    elif row.level == TOWN and (row.country == "US" or same > 1):
+        text += f", {table().name[row.parent]}"
+    return f"{text}, {country_name(row.country)}"

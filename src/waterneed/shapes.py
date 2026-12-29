@@ -10,7 +10,7 @@ from .projection import COLUMNS, NORTH, RADIUS, ROWS, WEST, to_lonlat
 
 TILE = 512
 LINES = 10  # lines across each square on which the borders are looked up
-_HELP = "Give a GeoJSON shape, a shapely shape or a GeoDataFrame."
+_HELP = "Give a GeoJSON shape, a shapely shape, a GeoDataFrame or box=(west, south, east, north)."
 Polygons = list[list[np.ndarray]]  # each polygon is a list of rings, each ring has the columns longitude and latitude
 
 
@@ -40,6 +40,8 @@ def polygons(shape) -> Polygons:
     """The polygons of a GeoJSON shape, a shapely shape, or a GeoDataFrame in any coordinate system."""
     if hasattr(shape, "to_crs") and getattr(shape, "crs", None) is not None and not shape.crs.equals(4326):
         shape = shape.to_crs(4326)
+    if not hasattr(shape, "__geo_interface__"):
+        shape = getattr(shape, "geometry", shape)  # one row of a GeoDataFrame
     shape = getattr(shape, "__geo_interface__", shape)
     if not isinstance(shape, dict) or "type" not in shape:
         raise TypeError(f"This isn't a shape: {str(shape)[:60]!r}. {_HELP}")

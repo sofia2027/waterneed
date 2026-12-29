@@ -116,8 +116,9 @@ You can ask for single towns in Brazil, France, Italy, Norway, Poland, Portugal 
 it's counties, in Germany districts and large cities, and in some countries regions: [this table](#countries) tells. All
 others have one number for the whole country. There, and anywhere else, a box or a shape gives you the people of any place.
 
-Many names also work in English, such as Munich or Milan. If two places have the same name, waterneed shows both and asks
-which one you mean. `region=` or `code=` makes the choice.
+`wn.need("Zakopane, Poland")` in one piece works too, and many names also work in English, such as Munich or Milan. If two
+places have the same name, waterneed shows both and asks which one you mean. `region=` or `code=` makes the choice.
+If you know only a part of a name, use `find`: for "Garda", it also shows Riva del Garda and Desenzano del Garda.
 
 A shape can be GeoJSON, a shapely shape or a GeoDataFrame in any coordinate system.
 
@@ -282,7 +283,8 @@ Does your office publish litres for each town, under open terms? Please
 
 The tables come with the library, 3.6 MB in all, so towns, regions and countries work without internet. A box or a
 shape loads its pieces of the population map from the public store of the European Commission. That is usually 1 to 5
-MB, and takes a few seconds. The pieces stay in memory until you close Python, and nothing is written to your disk.
+MB, and takes a few seconds. A whole continent takes about half a minute. The pieces stay in memory until you close
+Python, and nothing is written to your disk.
 You need no account and no key.
 
 ## Credits

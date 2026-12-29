@@ -136,3 +136,64 @@ def test_the_label_says_enough():
     assert places.label(places.pick("Maricopa", "USA")) == "Maricopa County, Arizona, United States"
     assert places.label(places.pick(None, "Norway")) == "Norway"
     assert "Powiat" in places.label(places.pick(code="0201011", country="Poland"))  # there are three with this name
+
+
+def test_the_label_of_a_region_is_not_the_one_of_its_town():
+    assert places.label(places.pick("Roma", "Italy")) == "Roma, Italy"
+    assert places.label(places.pick(code="058", country="Italy")) == "Roma (province), Italy"
+
+
+@pytest.mark.parametrize("text, name, country", [
+    ("Zakopane, Poland", "Zakopane", "Poland"), ("Zakopane,Polska", "Zakopane", "Poland"), ("Los Angeles, California", "Los Angeles", "USA"),
+    ("Maricopa County, Arizona, United States", "Maricopa", "USA"), ("Castell d'Aro, Platja d'Aro i s'Agaró", "Castell d'Aro, Platja d'Aro i s'Agaró", "Spain"),
+])
+def test_what_stands_after_a_comma(text, name, country):
+    assert places.pick(text) == places.pick(name, country)
+
+
+def test_the_name_in_an_answer_leads_back_to_the_town():
+    t = places.table()
+    towns = t.index[t.level == places.TOWN][::499]
+    assert len(towns) > 100
+    for place in towns:
+        try:
+            assert places.pick(places.label(place)) == place
+        except places.PlaceError as problem:  # two in the same region
+            assert f'code="{t.code[place]}"' in str(problem)
+
+
+@pytest.mark.parametrize("name, words", [("my area.geojson", "read_file"), ("C:/data/basin.SHP", "read_file"), ("area.gpkg", "read_file"), ('{"type": "Polygon"}', "json.loads")])
+def test_a_file_is_not_a_place(name, words):
+    with pytest.raises(places.PlaceError, match=words):
+        places.pick(name)
+
+
+def test_a_very_long_text_is_not_repeated():
+    with pytest.raises(places.PlaceError) as problem:
+        places.pick("x" * 5000, "Poland")
+    assert len(str(problem.value)) < 400
+
+
+def test_find_looks_for_words_in_names():
+    found = places.find("Garda", "Italy").name.tolist()
+    assert found[0] == "Garda" and {"Desenzano del Garda", "Riva del Garda"} <= set(found) and "Gardone Riviera" not in found
+    assert len(places.find("Neustadt", "Germany")) > 1
+    assert "Riva del Garda" in places.find("riva GARDA").name.tolist()
+
+
+def test_an_unknown_name_gets_the_longer_names_with_this_word():
+    with pytest.raises(places.PlaceError, match="Desenzano del Garda"):
+        places.pick("Desenzano", "Italy")
+
+
+@pytest.mark.parametrize("text, words", [
+    ("Rome, Lazio, Italy", 'It has one in the province of Roma. Please leave out "Lazio"'),
+    ("Venice, Veneto", 'It has one in the province of Venezia, Italy. Please leave out "Veneto"'),
+    ("Orange County, Nevada, USA", "It has some in the state of California, the state of Florida"),
+    ("Houston, TX", "It has some in the state of Alabama, the state of Georgia"),
+    ("Oslo, Viken, Norway", 'It has one in the county of Oslo - Oslove. Please leave out "Viken"'),
+    ("Ontario, Quebec, Canada", 'It has one in Canada. Please leave out "Quebec"'),
+])
+def test_a_region_that_does_not_fit(text, words):
+    with pytest.raises(places.PlaceError, match=words):
+        places.pick(text)
