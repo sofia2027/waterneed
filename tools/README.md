@@ -19,19 +19,22 @@ pip install -e ".[test]" matplotlib openpyxl pyarrow rasterio xlrd
 
 Run them in this order. All of them write to `build`, about 0.8 GB in the end, and use what is there already.
 
-| | makes | time |
+| | makes | seconds |
 |---|---|---|
-| `python tools/fetch.py` | the files of the offices | FETCH |
-| `python tools/tables.py` | one table per country with towns | 1 minute |
-| `python tools/regions.py` | Spain, Sweden, Canada and Malaysia | seconds |
-| `python tools/countries.py` | the countries with one number | seconds |
-| `python tools/borders.py` | the borders of the towns, on the projection of the population map | minutes |
-| `python tools/make_places.py` | `build/places.csv` | seconds |
-| `python tools/make_squares.py` | `squares.npz` | minutes |
-| `python tools/match_people.py 2025` | the people per place on one map. Repeat it for 1975, 1980 and so on up to 2030 | 2 minutes per map |
-| `python tools/match_people.py` | `on_map.npz` and `places.csv.xz` | seconds |
-| `python tools/years.py` | the litres of earlier years, to learn how much they change | minutes |
-| `python tools/make_ranges.py` | `ranges.csv` | 1 minute |
+| `python tools/fetch.py` | the files of the offices, 0.5 GB | |
+| `python tools/tables.py` | one table per country with towns | 30 |
+| `python tools/regions.py` | Spain, Sweden, Canada and Malaysia | 2 |
+| `python tools/countries.py` | the countries with one number | 4 |
+| `python tools/borders.py` | the borders of the towns, on the projection of the population map | 40 |
+| `python tools/make_places.py` | `build/places.csv` | 6 |
+| `python tools/make_squares.py` | `squares.npz` | 60 |
+| `python tools/match_people.py 2025` | the people per place on one map. Repeat it for 1975, 1980 and so on up to 2030 | 120 |
+| `python tools/match_people.py` | `on_map.npz` and `places.csv.xz` | 4 |
+| `python tools/years.py` | the litres of earlier years, to learn how much they change | 16 |
+| `python tools/make_ranges.py` | `ranges.csv` | 21 |
+
+These are the seconds on a laptop when the files are there. The first time, the scripts also ask some offices for a table
+of their own, and that takes longer.
 
 Some numbers are read by hand from a page or a PDF, because there is no table: China, Japan, Singapore, South Korea and the
 United Kingdom, at the top of `countries.py`.

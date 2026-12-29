@@ -112,9 +112,12 @@ the flow of the river.
 | to know where the numbers come from | `wn.sources()` |
 | to know what to cite | `wn.citation(need)` |
 
-Most countries have towns, and some have counties, districts or regions: [this table](#countries) tells. Many names
-also work in English, such as Munich or Milan. If two places have the same name, waterneed shows both and asks which one
-you mean. `region=` or `code=` makes the choice.
+You can ask for single towns in Brazil, France, Italy, Norway, Poland, Portugal and Catalonia. In the United States
+it's counties, in Germany districts and large cities, and in some countries regions: [this table](#countries) tells. All
+others have one number for the whole country. There, and anywhere else, a box or a shape gives you the people of any place.
+
+Many names also work in English, such as Munich or Milan. If two places have the same name, waterneed shows both and asks
+which one you mean. `region=` or `code=` makes the choice.
 
 A shape can be GeoJSON, a shapely shape or a GeoDataFrame in any coordinate system.
 

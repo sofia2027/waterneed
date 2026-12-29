@@ -4,11 +4,12 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
-from helpers import settle, squares_of
+from helpers import edges, settle, squares_of
 from shapely.geometry import box
+from store import finer
 
 import waterneed as wn
-from waterneed import counting, places, projection, squares
+from waterneed import answer, counting, places, projection, squares
 
 
 def row(name, country, **more):
@@ -118,6 +119,33 @@ def test_one_town_without_a_number(store):
 def test_several_towns_without_a_number(store):
     text = str(wn.need(settle(store, ("Zakopane", "Poland"), ("Rabka-Zdrój", "Poland"), ("Tokarnia", "Poland"), ("Szczawa", "Poland"))))
     assert "2 of 4 towns have their own number (" in text and "For the others it's the number of their county." in text
+
+
+def test_a_corner_of_a_country_without_towns_is_one_of_the_places(store):
+    """Most people live in one town in Germany, and a few in a village in Czechia, which has only one number."""
+    town, czechia = places.pick("Hof", "Germany"), places.pick(country="Czechia")
+    cells = squares_of(town)
+    west, south, east, north = edges(cells)
+    corner = next(c for c in squares_of(czechia) if edges([c])[2] < east + 0.3 and south < edges([c])[1] < north)
+    people = dict.fromkeys(cells, counting.on_map(2025)[town] / len(cells)) | {corner: 60.0}
+    store.put(2025, finer(people), 100)
+    need = wn.need(box(west, south, max(east, edges([corner])[2]), north))
+    assert need.towns.litres_from.tolist() == ["own", "country"]
+    text = str(need)
+    assert "people in 2025, in 2 places: " in text
+    assert "1 of 2 places has its own number (99% of the people). For the other one it's the number of its country." in text
+
+
+@pytest.mark.parametrize(("names", "words"), [
+    (["Hof", "Landkreis Hof"], "All 2 districts have their own number (99% of the people)."), (["Zakopane"], "The town has its own number (99% of the people).")])
+def test_people_outside_the_towns_are_not_a_place(store, names, words):
+    """A few people live in squares of the country that belong to none of its towns."""
+    country = "Germany" if len(names) > 1 else "Poland"
+    d = wn.need(settle(store, *((name, country) for name in names)))._rows
+    rest = d.iloc[[0]].assign(id=places.pick(country=country), level=places.COUNTRY, kind="country", here=5, litres_from="country", m3=0.6, counted=False)
+    text = str(answer.Need("Your area", 2025, pd.concat([d, rest])))
+    assert ("in 2 districts: " if len(names) > 1 else " people in 2025: ") in text
+    assert f"{words} For everybody else it's the number of their country." in text
 
 
 def test_an_area_with_two_ways_of_counting(store):

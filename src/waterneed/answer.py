@@ -13,6 +13,7 @@ WORDS = {"homes": "homes only", "small": "homes and small businesses", "all": "a
 ONE_TAP, MORE_TAPS = 50, 100  # litres per person per day, the levels of the World Health Organization
 OLD = 10  # years between the litres and the people that are worth a note
 FLOW = 0.1  # m³/s; smaller flows aren't printed
+_ONE = {"towns": "town", "counties": "county", "districts": "district", "places": "place"}
 
 
 def rows(people: pd.Series, inside: pd.Series | float, year: int, litres: float | None) -> pd.DataFrame:
@@ -136,8 +137,11 @@ class Need:
         own = d.litres_from == "own"
         unit, count = _unit(d)
         wider = _wider(d)
+        everybody = f"All {count:,} {unit} have their" if count > 1 else f"The {_ONE[unit]} has its"
         if own.all():
-            who = f"All {count:,} {unit} have their own number."
+            who = f"{everybody} own number."
+        elif own.sum() == count:  # only people outside the towns are left
+            who = f"{everybody} own number ({_share(d.here[own].sum() / d.here.sum())} of the people). For everybody else it's the number of their {wider}."
         elif own.any():
             has = "has its" if own.sum() == 1 else "have their"
             rest = "other one it's the number of its" if (~own).sum() == 1 else "others it's the number of their"
@@ -233,9 +237,13 @@ _span = _years
 
 
 def _unit(d: pd.DataFrame) -> tuple[str, int]:
-    """The word for these places, and how many there are: towns, counties, districts, or just places."""
+    """The word for these places, and how many there are: towns, counties, districts, or just places.
+
+    A few people can be in squares that belong to no country, or to none of its towns. They don't change the word.
+    """
     town = d.level == places.TOWN
-    if d.here[town].sum() < 0.98 * d.here.sum():
+    outside = (d.id == 0) | d.id.isin(places.table().parent)
+    if not (town | outside).all() or d.here[town].sum() < 0.98 * d.here.sum():
         return "places", int((d.id > 0).sum())
     kinds = set(d.kind[town])
     return "counties" if kinds == {"county"} else "districts" if "district" in kinds and kinds <= {"district", "city"} else "towns", int(town.sum())
